@@ -1,0 +1,132 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:moteur/moteur.dart';
+
+import '../stockage/stockage.dart';
+import 'matiere.dart';
+import 'outils.dart';
+
+class EcranAccueil extends StatelessWidget {
+  final Stockage stockage;
+  const EcranAccueil({super.key, required this.stockage});
+
+  Future<void> _ajouterMatiere(BuildContext context) async {
+    final r = await demanderTextes(context,
+        titre: 'Nouvelle matière',
+        libelles: ['Nom (ex. Histoire)', 'Ton objectif sur 20'],
+        valeurs: ['', '14'],
+        claviers: [TextInputType.text, const TextInputType.numberWithOptions(decimal: true)]);
+    if (r == null || r[0].isEmpty) return;
+    final objectif = lireNombre(r[1]);
+    if (objectif == null || objectif < 0 || objectif > 20) {
+      if (context.mounted) message(context, "L'objectif doit être entre 0 et 20.");
+      return;
+    }
+    await stockage.changer((d) => d.ajouterMatiere(r[0], objectif: objectif));
+  }
+
+  Future<void> _importer(BuildContext context) async {
+    try {
+      final nouvelles = await stockage.lireSauvegarde();
+      if (nouvelles == null || !context.mounted) return;
+      final ok = await confirmer(
+        context,
+        'Remplacer tes données ?',
+        'La sauvegarde contient ${nouvelles.matieres.length} matière(s), '
+            '${nouvelles.questions.length} question(s) et ${nouvelles.essais.length} réponse(s). '
+            'Tout ce qui est dans l\'appli maintenant sera remplacé. '
+            'Exporte d\'abord si tu veux garder une copie.',
+        bouton: 'Remplacer',
+      );
+      if (ok) {
+        await stockage.remplacerPar(nouvelles);
+        if (context.mounted) message(context, 'Sauvegarde importée.');
+      }
+    } on FormatException catch (e) {
+      if (context.mounted) message(context, e.message);
+    } catch (e) {
+      if (context.mounted) message(context, 'Import impossible : $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: stockage,
+      builder: (context, _) {
+        final d = stockage.donnees;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Mes matières'),
+            actions: [
+              PopupMenuButton<String>(
+                onSelected: (v) async {
+                  if (v == 'exporter') {
+                    await stockage.exporter();
+                  } else if (v == 'importer') {
+                    await _importer(context);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'exporter', child: Text('Exporter une sauvegarde')),
+                  PopupMenuItem(value: 'importer', child: Text('Importer une sauvegarde')),
+                ],
+              ),
+            ],
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => _ajouterMatiere(context),
+            icon: const Icon(Icons.add),
+            label: const Text('Matière'),
+          ),
+          body: Column(
+            children: [
+              if (stockage.erreurChargement != null)
+                MaterialBanner(
+                  content: Text('Tes données n\'ont pas pu être lues, rien n\'est enregistré '
+                      'pour ne pas les écraser. Importe une sauvegarde. (${stockage.erreurChargement})'),
+                  actions: [
+                    TextButton(onPressed: () => _importer(context), child: const Text('Importer')),
+                  ],
+                ),
+              Expanded(
+                child: d.matieres.isEmpty
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(32),
+                          child: Text(
+                            'Ajoute ta première matière avec le bouton en bas.\n\n'
+                            'Ensuite : un chapitre, ses questions, et lance un test cours caché.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.only(bottom: 96),
+                        children: [
+                          for (final m in d.matieres) _ligneMatiere(context, d, m),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _ligneMatiere(BuildContext context, Donnees d, Matiere m) {
+    final chapitres = d.chapitresDe(m.id).toList();
+    return ListTile(
+      title: Text(m.nom),
+      subtitle: Text('Objectif ${texteNote(m.objectif)} · ${chapitres.length} chapitre(s)'),
+      trailing: Wrap(
+        spacing: 4,
+        children: [for (final c in chapitres) Pastille(d.couleurChapitre(c.id))],
+      ),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => EcranMatiere(stockage: stockage, matiereId: m.id)),
+      ),
+    );
+  }
+}

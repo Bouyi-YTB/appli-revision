@@ -1,0 +1,28 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'ecrans/accueil.dart';
+import 'stockage/stockage.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final stockage = Stockage();
+  await stockage.charger();
+  runApp(AppliRevision(stockage: stockage));
+}
+
+class AppliRevision extends StatelessWidget {
+  final Stockage stockage;
+  const AppliRevision({super.key, required this.stockage});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Révision',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
+      darkTheme: ThemeData(
+          colorSchemeSeed: Colors.indigo, brightness: Brightness.dark, useMaterial3: true),
+      home: EcranAccueil(stockage: stockage),
+    );
+  }
+}
