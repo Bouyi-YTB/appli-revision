@@ -160,6 +160,21 @@ enum Resultat {
   const Resultat(this.points);
 }
 
+/// Pourquoi une réponse était fausse ou à moitié juste, dit par l'élève.
+/// But : voir les erreurs qui reviennent, et s'en servir dans le bilan du soir.
+/// Liste de phase2_coeur §2.1 (objet « Erreur »), sans « calcul » tant
+/// qu'il n'y a pas d'exercices.
+enum CauseErreur {
+  oubli('Oubli'),
+  confusion('Confusion'),
+  consigne('Consigne mal lue'),
+  methode('Méthode'),
+  questionFausse('Question fausse');
+
+  final String libelle;
+  const CauseErreur(this.libelle);
+}
+
 /// Un essai : une réponse à une question, pendant une séance.
 /// Le journal des essais ne se modifie jamais : on ajoute seulement.
 class Essai {
@@ -184,6 +199,9 @@ class Essai {
   /// le test a été fini : un test arrêté en route ne compte pas pour la note.
   final int? prevues;
 
+  /// Cause de l'erreur (seulement pour « faux » et « à moitié », si dite).
+  final CauseErreur? cause;
+
   const Essai({
     required this.id,
     required this.questionId,
@@ -195,6 +213,7 @@ class Essai {
     this.dureeMs,
     this.notionId,
     this.prevues,
+    this.cause,
   });
 
   Map<String, dynamic> versJson() => {
@@ -208,6 +227,7 @@ class Essai {
         if (dureeMs != null) 'dureeMs': dureeMs,
         if (notionId != null) 'notionId': notionId,
         if (prevues != null) 'prevues': prevues,
+        if (cause != null) 'cause': cause!.name,
       };
 
   factory Essai.depuisJson(Map<String, dynamic> j) => Essai(
@@ -221,6 +241,7 @@ class Essai {
         dureeMs: j['dureeMs'] as int?,
         notionId: j['notionId'] as String?,
         prevues: j['prevues'] as int?,
+        cause: j['cause'] == null ? null : CauseErreur.values.byName(j['cause'] as String),
       );
 }
 
@@ -262,5 +283,49 @@ class Controle {
         date: DateTime.parse(j['date'] as String),
         note: (j['note'] as num?)?.toDouble(),
         sur: (j['sur'] as num?)?.toDouble() ?? 20,
+      );
+}
+
+/// Une feuille blanche : avant les questions, l'élève écrit tout ce qu'il sait
+/// du chapitre, puis coche dans la liste des notions celles qu'il a écrites.
+/// Les notions oubliées passent en tête du test qui suit.
+/// Ne compte pas dans la note (seules les questions comptent).
+class FeuilleBlanche {
+  final String id;
+  final String chapitreId;
+  final String seanceId;
+  final DateTime date;
+  final List<String> notionsEcrites;
+  final List<String> notionsOubliees;
+  final int dureeMs;
+
+  const FeuilleBlanche({
+    required this.id,
+    required this.chapitreId,
+    required this.seanceId,
+    required this.date,
+    required this.notionsEcrites,
+    required this.notionsOubliees,
+    required this.dureeMs,
+  });
+
+  Map<String, dynamic> versJson() => {
+        'id': id,
+        'chapitreId': chapitreId,
+        'seanceId': seanceId,
+        'date': date.toIso8601String(),
+        'notionsEcrites': notionsEcrites,
+        'notionsOubliees': notionsOubliees,
+        'dureeMs': dureeMs,
+      };
+
+  factory FeuilleBlanche.depuisJson(Map<String, dynamic> j) => FeuilleBlanche(
+        id: j['id'] as String,
+        chapitreId: j['chapitreId'] as String,
+        seanceId: j['seanceId'] as String,
+        date: DateTime.parse(j['date'] as String),
+        notionsEcrites: [for (final x in j['notionsEcrites'] as List) x as String],
+        notionsOubliees: [for (final x in j['notionsOubliees'] as List) x as String],
+        dureeMs: j['dureeMs'] as int,
       );
 }

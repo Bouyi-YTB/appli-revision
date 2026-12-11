@@ -292,4 +292,70 @@ Tolède reprise en ? | 1085
           throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('abîmée'))));
     });
   });
+
+  group('Feuille blanche et causes', () {
+    test('les notions oubliées passent en tête du test', () {
+      final ch = d.ajouterChapitre(d.matieres.single.id, 'FB');
+      final a = d.ajouterNotion(ch.id, 'A');
+      final b = d.ajouterNotion(ch.id, 'B');
+      for (var i = 0; i < 5; i++) {
+        d.ajouterQuestion(ch.id, 'a$i', 'r', notionId: a.id);
+      }
+      d.ajouterQuestion(ch.id, 'b0', 'r', notionId: b.id);
+      d.ajouterQuestion(ch.id, 'b1', 'r', notionId: b.id);
+      for (var graine = 0; graine < 20; graine++) {
+        final s = SeanceDeTest(
+            chapitreId: ch.id,
+            questions: d.questionsDe(ch.id),
+            alea: Random(graine),
+            notionsPrioritaires: {b.id});
+        expect(s.questionActuelle.notionId, b.id);
+        s.repondre(Resultat.juste);
+        expect(s.questionActuelle.notionId, b.id);
+        s.repondre(Resultat.juste);
+        expect(s.questionActuelle.notionId, a.id);
+      }
+    });
+
+    test('cause gardée pour une erreur, ignorée si juste, comptée', () {
+      final s = seance();
+      s.repondre(Resultat.faux, cause: CauseErreur.oubli);
+      s.repondre(Resultat.moitie, cause: CauseErreur.confusion);
+      s.repondre(Resultat.juste, cause: CauseErreur.oubli);
+      s.repondre(Resultat.faux, cause: CauseErreur.oubli);
+      expect(s.causes, {CauseErreur.oubli: 2, CauseErreur.confusion: 1});
+      d.ajouterEssais(s.essais);
+      final copie = Donnees.depuisTexte(d.versTexte());
+      expect(copie.causesDuChapitre(chap.id), {CauseErreur.oubli: 2, CauseErreur.confusion: 1});
+    });
+
+    test('feuille blanche : enregistrée, sauvegardée, effacée avec le chapitre', () {
+      d.ajouterFeuille(FeuilleBlanche(
+        id: 'f1',
+        chapitreId: chap.id,
+        seanceId: 's1',
+        date: DateTime(2026, 12, 11),
+        notionsEcrites: ['n1'],
+        notionsOubliees: ['n2', 'n3'],
+        dureeMs: 600000,
+      ));
+      final copie = Donnees.depuisTexte(d.versTexte());
+      expect(copie.feuillesDe(chap.id).single.notionsOubliees, ['n2', 'n3']);
+      copie.supprimerChapitre(chap.id);
+      expect(copie.feuilles, isEmpty);
+    });
+  });
+
+  test('ancien essai sans notion : reçoit la notion de sa question à la lecture', () {
+    const v2 = '{"format":"appli-revision","version":2,'
+        '"matieres":[{"id":"m","nom":"H","objectif":14}],'
+        '"chapitres":[{"id":"c","matiereId":"m","titre":"C"}],'
+        '"notions":[{"id":"n","chapitreId":"c","titre":"N"}],'
+        '"questions":[{"id":"q","chapitreId":"c","notionId":"n","enonce":"?","reponse":"!"}],'
+        '"essais":[{"id":"e","questionId":"q","chapitreId":"c","seanceId":"s","passage":1,'
+        '"resultat":"juste","date":"2026-12-10T10:00:00"}]}';
+    final d2 = Donnees.depuisTexte(v2);
+    expect(d2.essais.single.notionId, 'n');
+    expect(d2.derniereNoteNotion('n'), 20);
+  });
 }

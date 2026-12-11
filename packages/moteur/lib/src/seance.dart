@@ -31,6 +31,7 @@ class SeanceDeTest {
     Random? alea,
     DateTime? debut,
     String? id,
+    Set<String> notionsPrioritaires = const {},
   })  : id = id ?? nouvelId(),
         debut = debut ?? DateTime.now(),
         _alea = alea ?? Random(),
@@ -39,7 +40,13 @@ class SeanceDeTest {
     if (questions.isEmpty) {
       throw ArgumentError('Il faut au moins une question pour un test.');
     }
-    _aPoser = [...questions]..shuffle(_alea);
+    // Les questions des notions oubliées à la feuille blanche passent d'abord,
+    // chaque groupe dans le désordre.
+    final dabord = [for (final q in questions) if (notionsPrioritaires.contains(q.notionId)) q]
+      ..shuffle(_alea);
+    final ensuite = [for (final q in questions) if (!notionsPrioritaires.contains(q.notionId)) q]
+      ..shuffle(_alea);
+    _aPoser = [...dabord, ...ensuite];
   }
 
   /// 1 = premier passage, 2 et plus = reprises.
@@ -60,7 +67,8 @@ class SeanceDeTest {
 
   /// L'élève dit ce qu'il a eu à la question actuelle.
   /// [duree] : temps passé avant de demander la correction.
-  void repondre(Resultat r, {DateTime? date, Duration? duree}) {
+  /// [cause] : pourquoi c'était faux ou à moitié (ignorée si juste).
+  void repondre(Resultat r, {DateTime? date, Duration? duree, CauseErreur? cause}) {
     final q = questionActuelle;
     essais.add(Essai(
       id: nouvelId(),
@@ -73,6 +81,7 @@ class SeanceDeTest {
       dureeMs: duree?.inMilliseconds,
       notionId: q.notionId,
       prevues: _passage == 1 ? prevues : null,
+      cause: r == Resultat.juste ? null : cause,
     ));
     _index++;
   }
@@ -107,6 +116,9 @@ class SeanceDeTest {
     return noteParNotion(essais.where((e) => e.passage == 1));
   }
 
+  /// Nombre d'erreurs par cause dans cette séance (tous passages).
+  Map<CauseErreur, int> get causes => compterCauses(essais);
+
   /// Note par notion au premier passage (clé null = questions sans notion).
   Map<String?, double> get notesDesNotions => notesParNotion(essais.where((e) => e.passage == 1));
 }
@@ -137,4 +149,14 @@ double noteParNotion(Iterable<Essai> essais) {
   final notes = notesParNotion(essais);
   if (notes.isEmpty) return 0;
   return notes.values.fold<double>(0, (s, n) => s + n) / notes.length;
+}
+
+/// Nombre d'erreurs par cause, de la plus fréquente à la moins fréquente.
+Map<CauseErreur, int> compterCauses(Iterable<Essai> essais) {
+  final n = <CauseErreur, int>{};
+  for (final e in essais) {
+    if (e.cause != null) n[e.cause!] = (n[e.cause!] ?? 0) + 1;
+  }
+  final tri = n.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  return {for (final e in tri) e.key: e.value};
 }

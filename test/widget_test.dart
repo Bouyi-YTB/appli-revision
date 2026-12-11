@@ -45,6 +45,8 @@ void main() {
     await tester.tap(find.text('Voir la correction'));
     await tester.pump();
     await tester.tap(find.text('Faux'));
+    await tester.pump();
+    await tester.tap(find.text('Je ne sais pas'));
     await tester.pumpAndSettle();
 
     expect(find.text('10/20'), findsOneWidget);
@@ -78,7 +80,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Les croisades'), findsOneWidget);
     expect(find.text('La Reconquista'), findsOneWidget);
-    expect(find.textContaining('Type non choisi · jamais testé · 2 question(s)'), findsOneWidget);
+    expect(find.textContaining('jamais testé · 2 question(s)'), findsOneWidget);
     expect(st.donnees.notionsDe(c.id).length, 2);
   });
 
@@ -95,6 +97,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Faux'));
     await tester.pump();
+    await tester.tap(find.text('Confusion'));
+    await tester.pump();
     expect(st.donnees.essais.length, 1); // enregistré tout de suite
     await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
@@ -102,5 +106,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('test arrêté (ne compte pas)'), findsOneWidget);
     expect(find.textContaining('Dernier test : jamais testé'), findsOneWidget);
+  });
+
+  testWidgets('feuille blanche puis notion oubliée en premier, cause de l\'erreur', (tester) async {
+    final st = StockageMemoire();
+    final m = st.donnees.ajouterMatiere('Histoire', objectif: 15);
+    final c = st.donnees.ajouterChapitre(m.id, 'Méditerranée');
+    final a = st.donnees.ajouterNotion(c.id, 'Croisades');
+    final b = st.donnees.ajouterNotion(c.id, 'Reconquista');
+    st.donnees.ajouterQuestion(c.id, 'Appel de 1095 ?', 'Urbain II', notionId: a.id);
+    st.donnees.ajouterQuestion(c.id, 'Fin de la Reconquista ?', '1492', notionId: b.id);
+    await tester.pumpWidget(MaterialApp(home: EcranChapitre(stockage: st, chapitreId: c.id)));
+    await tester.tap(find.textContaining('Test cours caché'));
+    await tester.pumpAndSettle();
+    expect(find.text('Commence par une feuille blanche'), findsOneWidget);
+    await tester.tap(find.text('Commencer la feuille blanche'));
+    await tester.pump();
+    await tester.tap(find.text("J'ai fini"));
+    await tester.pump();
+    await tester.tap(find.text('Croisades')); // écrite ; Reconquista oubliée
+    await tester.pump();
+    await tester.tap(find.text('Passer aux questions'));
+    await tester.pumpAndSettle();
+    expect(st.donnees.feuillesDe(c.id).single.notionsOubliees, [b.id]);
+    // La notion oubliée passe en premier.
+    expect(find.text('Fin de la Reconquista ?'), findsOneWidget);
+    await tester.tap(find.text('Voir la correction'));
+    await tester.pump();
+    await tester.tap(find.text('Faux'));
+    await tester.pump();
+    expect(find.text('Pourquoi ?'), findsOneWidget);
+    await tester.tap(find.text('Oubli'));
+    await tester.pump();
+    expect(st.donnees.essais.single.cause, CauseErreur.oubli);
+  });
+
+  testWidgets('réponses cachées par défaut dans la page du chapitre', (tester) async {
+    final st = StockageMemoire();
+    final m = st.donnees.ajouterMatiere('SVT');
+    final c = st.donnees.ajouterChapitre(m.id, 'Cellules');
+    st.donnees.ajouterQuestion(c.id, 'Q ?', 'REPONSE-SECRETE');
+    await tester.pumpWidget(MaterialApp(home: EcranChapitre(stockage: st, chapitreId: c.id)));
+    await tester.tap(find.text('Sans notion'));
+    await tester.pumpAndSettle();
+    expect(find.text('Q ?'), findsOneWidget);
+    expect(find.text('REPONSE-SECRETE'), findsNothing);
+    await tester.tap(find.byIcon(Icons.visibility_off).first);
+    await tester.pumpAndSettle();
+    expect(find.text('REPONSE-SECRETE'), findsOneWidget);
   });
 }

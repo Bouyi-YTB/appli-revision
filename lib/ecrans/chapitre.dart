@@ -10,10 +10,22 @@ Qui lance l'appel en 1095, et où ? | Le pape Urbain II, au concile de Clermont
 # La Reconquista
 Jusqu'à quand dure-t-elle ? | 1492''';
 
-class EcranChapitre extends StatelessWidget {
+class EcranChapitre extends StatefulWidget {
   final Stockage stockage;
   final String chapitreId;
   const EcranChapitre({super.key, required this.stockage, required this.chapitreId});
+
+  @override
+  State<EcranChapitre> createState() => _EcranChapitreState();
+}
+
+class _EcranChapitreState extends State<EcranChapitre> {
+  Stockage get stockage => widget.stockage;
+  String get chapitreId => widget.chapitreId;
+
+  /// Réponses cachées par défaut : les relire juste avant le test donne
+  /// l'illusion de savoir (« Ne pas relire juste avant un test », 4,7/5).
+  bool _reponsesVisibles = false;
 
   // ---------- Notions ----------
 
@@ -114,10 +126,7 @@ class EcranChapitre extends StatelessWidget {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => EcranTest(
-          stockage: stockage,
-          seance: SeanceDeTest(chapitreId: chapitreId, questions: questions),
-        ),
+        builder: (_) => EcranTest(stockage: stockage, chapitreId: chapitreId, questions: questions),
       ),
     );
   }
@@ -153,16 +162,22 @@ class EcranChapitre extends StatelessWidget {
               ),
             ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-            children: [
-              FilledButton.icon(
+          // Le bouton de test est en bas, sous le pouce : c'est l'action
+          // principale de la page (« Se tester bat relire », preuve 5/5).
+          bottomNavigationBar: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: FilledButton.icon(
                 onPressed: questions.isEmpty ? null : () => _lancerTest(context, questions),
                 icon: const Icon(Icons.visibility_off),
                 label: Text('Test cours caché (${questions.length} questions)'),
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
               ),
-              const SizedBox(height: 8),
+            ),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            children: [
               Row(children: [
                 Pastille(d.couleurChapitre(c.id)),
                 const SizedBox(width: 8),
@@ -178,6 +193,11 @@ class EcranChapitre extends StatelessWidget {
               const SizedBox(height: 20),
               Row(children: [
                 Expanded(child: Text('Notions et questions', style: theme.textTheme.titleMedium)),
+                IconButton(
+                  tooltip: _reponsesVisibles ? 'Cacher les réponses' : 'Afficher les réponses',
+                  icon: Icon(_reponsesVisibles ? Icons.visibility : Icons.visibility_off),
+                  onPressed: () => setState(() => _reponsesVisibles = !_reponsesVisibles),
+                ),
                 TextButton.icon(
                     onPressed: () => _collerFiche(context),
                     icon: const Icon(Icons.content_paste),
@@ -219,6 +239,24 @@ class EcranChapitre extends StatelessWidget {
                   subtitle: Text('${s.nombreQuestions} questions · ${s.reprises} reprise(s)'
                       '${s.notionsRatees.isEmpty ? '' : '\nÀ revoir : ${s.notionsRatees.map((id) => d.notion(id)?.titre ?? '?').join(', ')}'}'),
                 ),
+              for (final f in d.feuillesDe(c.id).reversed)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.edit_note),
+                  title: Text('${texteDate(f.date)} : feuille blanche, '
+                      '${f.notionsEcrites.length} notion(s) sur '
+                      '${f.notionsEcrites.length + f.notionsOubliees.length}'),
+                  subtitle: f.notionsOubliees.isEmpty
+                      ? null
+                      : Text('Oubliées : ${f.notionsOubliees.map((id) => d.notion(id)?.titre ?? '?').join(', ')}'),
+                ),
+              if (d.causesDuChapitre(c.id).isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('Tes erreurs dans ce chapitre : '
+                      '${d.causesDuChapitre(c.id).entries.map((e) => '${e.key.libelle} × ${e.value}').join(' · ')}'),
+                ),
               const SizedBox(height: 8),
               Text('Les dates de contrôle et tes vraies notes se mettent dans la page de la matière.',
                   style: theme.textTheme.bodySmall),
@@ -234,7 +272,7 @@ class EcranChapitre extends StatelessWidget {
     return _blocQuestions(
       context,
       n.titre,
-      '${n.type?.libelle ?? 'Type non choisi'} · ${texteNote(note)}',
+      texteNote(note),
       d.questionsDeNotion(n.id),
       n,
       couleur: d.couleurNotion(n.id),
@@ -254,7 +292,9 @@ class EcranChapitre extends StatelessWidget {
           for (final q in questions)
             ListTile(
               title: Text(q.enonce),
-              subtitle: Text(q.reponse, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: _reponsesVisibles
+                  ? Text(q.reponse, maxLines: 2, overflow: TextOverflow.ellipsis)
+                  : null,
               onTap: () => _question(context, existante: q),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline),
@@ -289,7 +329,7 @@ class _DialogueNotion extends StatefulWidget {
 
 class _DialogueNotionState extends State<_DialogueNotion> {
   late final _titre = TextEditingController(text: widget.titre ?? '');
-  late TypeNotion? _type = widget.type;
+  late final TypeNotion? _type = widget.type;
 
   @override
   Widget build(BuildContext context) {
@@ -303,16 +343,8 @@ class _DialogueNotionState extends State<_DialogueNotion> {
           decoration: const InputDecoration(
               labelText: 'Titre (ex. Les croisades)', border: OutlineInputBorder()),
         ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<TypeNotion?>(
-          initialValue: _type,
-          decoration: const InputDecoration(labelText: 'Type', border: OutlineInputBorder()),
-          items: [
-            const DropdownMenuItem(value: null, child: Text('Pas encore choisi')),
-            for (final t in TypeNotion.values) DropdownMenuItem(value: t, child: Text(t.libelle)),
-          ],
-          onChanged: (v) => setState(() => _type = v),
-        ),
+        // Le type de notion n'est pas demandé tant qu'il ne change rien
+        // (il servira à choisir la méthode à l'étape 6). Il est gardé s'il existe.
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),

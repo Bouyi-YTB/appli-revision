@@ -114,6 +114,10 @@ extension Bilan on Donnees {
     return noteSur20(premiers.where((e) => e.seanceId == derniereSeance));
   }
 
+  /// Erreurs du chapitre par cause, sur tous les tests.
+  Map<CauseErreur, int> causesDuChapitre(String chapitreId) =>
+      compterCauses(essais.where((e) => e.chapitreId == chapitreId));
+
   Couleur couleurNotion(String notionId) {
     final n = notion(notionId);
     if (n == null) return Couleur.gris;

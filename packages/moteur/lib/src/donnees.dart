@@ -6,7 +6,8 @@ import 'modeles.dart';
 /// qu'on peut exporter et réimporter (sauvegarde).
 class Donnees {
   /// 2 : notions, contrôles, coefficient et limite du rouge.
-  static const versionFormat = 2;
+  /// 3 : feuilles blanches, cause des erreurs.
+  static const versionFormat = 3;
 
   final List<Matiere> matieres;
   final List<Chapitre> chapitres;
@@ -14,6 +15,7 @@ class Donnees {
   final List<Question> questions;
   final List<Essai> _essais;
   final List<Controle> controles;
+  final List<FeuilleBlanche> _feuilles;
 
   /// Date du dernier export, pour rappeler de faire une sauvegarde.
   DateTime? dernierExport;
@@ -25,13 +27,15 @@ class Donnees {
     List<Question>? questions,
     List<Essai>? essais,
     List<Controle>? controles,
+    List<FeuilleBlanche>? feuilles,
     this.dernierExport,
   })  : matieres = matieres ?? [],
         chapitres = chapitres ?? [],
         notions = notions ?? [],
         questions = questions ?? [],
         _essais = essais ?? [],
-        controles = controles ?? [];
+        controles = controles ?? [],
+        _feuilles = feuilles ?? [];
 
   /// Le journal, en lecture seule.
   List<Essai> get essais => List.unmodifiable(_essais);
@@ -77,6 +81,7 @@ class Donnees {
     notions.removeWhere((n) => n.chapitreId == id);
     questions.removeWhere((q) => q.chapitreId == id);
     _essais.removeWhere((e) => e.chapitreId == id);
+    _feuilles.removeWhere((f) => f.chapitreId == id);
     for (final c in controles) {
       c.chapitreIds.remove(id);
     }
@@ -180,6 +185,16 @@ class Donnees {
 
   void ajouterEssais(Iterable<Essai> nouveaux) => _essais.addAll(nouveaux);
 
+  // ---------- Feuilles blanches (ajout seul, comme le journal) ----------
+
+  List<FeuilleBlanche> get feuilles => List.unmodifiable(_feuilles);
+
+  void ajouterFeuille(FeuilleBlanche f) => _feuilles.add(f);
+
+  List<FeuilleBlanche> feuillesDe(String chapitreId) =>
+      _feuilles.where((f) => f.chapitreId == chapitreId).toList()
+        ..sort((a, b) => a.date.compareTo(b.date));
+
   // ---------- Contrôles ----------
 
   Controle ajouterControle(String matiereId, DateTime date, List<String> chapitreIds) {
@@ -231,6 +246,7 @@ class Donnees {
         'questions': questions.map((q) => q.versJson()).toList(),
         'essais': _essais.map((e) => e.versJson()).toList(),
         'controles': controles.map((c) => c.versJson()).toList(),
+        'feuilles': _feuilles.map((f) => f.versJson()).toList(),
       };
 
   String versTexte() => const JsonEncoder.withIndent(' ').convert(versJson());
@@ -263,13 +279,36 @@ class Donnees {
       ));
     }
 
+    final questions = liste('questions', Question.depuisJson);
+    final notionDe = {for (final q in questions) q.id: q.notionId};
+    // Essais d'avant la version 3 : sans notion enregistrée. On leur donne
+    // une fois la notion actuelle de leur question, puis elle reste figée.
+    final essais = [
+      for (final e in liste('essais', Essai.depuisJson))
+        e.notionId != null || notionDe[e.questionId] == null
+            ? e
+            : Essai(
+                id: e.id,
+                questionId: e.questionId,
+                chapitreId: e.chapitreId,
+                seanceId: e.seanceId,
+                passage: e.passage,
+                resultat: e.resultat,
+                date: e.date,
+                dureeMs: e.dureeMs,
+                notionId: notionDe[e.questionId],
+                prevues: e.prevues,
+                cause: e.cause,
+              ),
+    ];
     return Donnees(
       matieres: liste('matieres', Matiere.depuisJson),
       chapitres: chapitres,
       notions: liste('notions', Notion.depuisJson),
-      questions: liste('questions', Question.depuisJson),
-      essais: liste('essais', Essai.depuisJson),
+      questions: questions,
+      essais: essais,
       controles: controles,
+      feuilles: liste('feuilles', FeuilleBlanche.depuisJson),
       dernierExport:
           j['dernierExport'] == null ? null : DateTime.parse(j['dernierExport'] as String),
     );

@@ -1,44 +1,143 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:moteur/moteur.dart';
 
 import '../stockage/stockage.dart';
 import 'outils.dart';
 
-/// Le test cours caché : une question à la fois, réponse sur la feuille,
-/// puis on montre la correction et l'élève dit juste / à moitié / faux.
+enum _Phase { choix, feuille, grille, questions }
+
+/// Le test cours caché.
+///
+/// 1. (si le chapitre a des notions) Feuille blanche : l'élève écrit tout ce
+///    qu'il sait, puis coche les notions écrites. But : trouver les oublis
+///    sans aucun indice (rappel libre, « détecteur de trous », 5,0/5).
+/// 2. Questions une à une, réponse sur la feuille, correction, auto-correction.
+///    Après une erreur, sa cause en un geste (but : bilan du soir).
+/// 3. Reprise des erreurs.
 class EcranTest extends StatefulWidget {
   final Stockage stockage;
-  final SeanceDeTest seance;
-  const EcranTest({super.key, required this.stockage, required this.seance});
+  final String chapitreId;
+  final List<Question> questions;
+  const EcranTest({
+    super.key,
+    required this.stockage,
+    required this.chapitreId,
+    required this.questions,
+  });
 
   @override
   State<EcranTest> createState() => _EcranTestState();
 }
 
 class _EcranTestState extends State<EcranTest> {
+  late _Phase _phase;
+  late final List<Notion> _notions;
+  final String _seanceId = nouvelId();
+  SeanceDeTest? _seance;
+
+  // Feuille blanche
+  int _minutes = 10;
+  final Stopwatch _chronoFeuille = Stopwatch();
+  Timer? _tic;
+  final Set<String> _ecrites = {};
+
+  // Questions
   bool _reponseVisible = false;
-
-  /// Chronomètre du temps de réflexion sur la question affichée.
-  final Stopwatch _chrono = Stopwatch()..start();
+  Resultat? _resultatEnAttente; // faux ou à moitié, en attente de la cause
+  final Stopwatch _chrono = Stopwatch();
   Duration? _duree;
-
-  /// Nombre de réponses déjà écrites dans le journal.
   int _dejaEnregistres = 0;
 
-  SeanceDeTest get s => widget.seance;
+  @override
+  void initState() {
+    super.initState();
+    final ids = widget.questions.map((q) => q.notionId).toSet();
+    _notions = [
+      for (final n in widget.stockage.donnees.notionsDe(widget.chapitreId))
+        if (ids.contains(n.id)) n,
+    ];
+    if (_notions.isEmpty) {
+      _demarrerQuestions({});
+    } else {
+      _phase = _Phase.choix;
+    }
+  }
 
-  /// Écrit dans le journal les réponses pas encore enregistrées.
+  @override
+  void dispose() {
+    _tic?.cancel();
+    super.dispose();
+  }
+
+  SeanceDeTest get s => _seance!;
+
+  void _demarrerQuestions(Set<String> prioritaires) {
+    _seance = SeanceDeTest(
+      id: _seanceId,
+      chapitreId: widget.chapitreId,
+      questions: widget.questions,
+      notionsPrioritaires: prioritaires,
+    );
+    _phase = _Phase.questions;
+    _chrono
+      ..reset()
+      ..start();
+  }
+
+  // ---------- Feuille blanche ----------
+
+  void _demarrerFeuille() {
+    setState(() => _phase = _Phase.feuille);
+    _chronoFeuille.start();
+    _tic = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  void _finirFeuille() {
+    _tic?.cancel();
+    _chronoFeuille.stop();
+    setState(() => _phase = _Phase.grille);
+  }
+
+  Future<void> _validerGrille() async {
+    final oubliees = [for (final n in _notions) if (!_ecrites.contains(n.id)) n.id];
+    final f = FeuilleBlanche(
+      id: nouvelId(),
+      chapitreId: widget.chapitreId,
+      seanceId: _seanceId,
+      date: DateTime.now(),
+      notionsEcrites: [for (final n in _notions) if (_ecrites.contains(n.id)) n.id],
+      notionsOubliees: oubliees,
+      dureeMs: _chronoFeuille.elapsedMilliseconds,
+    );
+    await widget.stockage.changer((d) => d.ajouterFeuille(f));
+    setState(() => _demarrerQuestions(oubliees.toSet()));
+  }
+
+  // ---------- Questions ----------
+
   Future<void> _enregistrer() async {
+    if (_seance == null) return;
     final nouveaux = s.essais.skip(_dejaEnregistres).toList();
     if (nouveaux.isEmpty) return;
     _dejaEnregistres = s.essais.length;
     await widget.stockage.changer((d) => d.ajouterEssais(nouveaux));
   }
 
-  void _repondre(Resultat r) {
+  void _choisir(Resultat r) {
+    if (r == Resultat.juste) {
+      _repondre(r, null);
+    } else {
+      setState(() => _resultatEnAttente = r);
+    }
+  }
+
+  void _repondre(Resultat r, CauseErreur? cause) {
     setState(() {
-      s.repondre(r, duree: _duree);
+      s.repondre(r, duree: _duree, cause: cause);
       _reponseVisible = false;
+      _resultatEnAttente = null;
       _duree = null;
       _chrono
         ..reset()
@@ -50,8 +149,9 @@ class _EcranTestState extends State<EcranTest> {
   }
 
   Future<void> _quitter() async {
-    final premierPassageEnCours = !s.enReprise && !s.passageFini;
-    if (premierPassageEnCours && s.essais.isNotEmpty) {
+    final premierPassageEnCours =
+        _seance != null && !s.enReprise && !s.passageFini && s.essais.isNotEmpty;
+    if (premierPassageEnCours) {
       final arreter = await confirmer(
         context,
         'Arrêter le test ?',
@@ -67,6 +167,10 @@ class _EcranTestState extends State<EcranTest> {
 
   @override
   Widget build(BuildContext context) {
+    final titre = switch (_phase) {
+      _Phase.choix || _Phase.feuille || _Phase.grille => 'Feuille blanche',
+      _Phase.questions => s.enReprise ? 'Reprise ${s.passage - 1}' : 'Test cours caché',
+    };
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (aQuitte, _) {
@@ -74,16 +178,122 @@ class _EcranTestState extends State<EcranTest> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(s.enReprise ? 'Reprise ${s.passage - 1}' : 'Test cours caché'),
+          title: Text(titre),
           leading: IconButton(icon: const Icon(Icons.close), onPressed: _quitter),
         ),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(20),
-            child: s.passageFini ? _fin(context) : _question(context),
+            child: switch (_phase) {
+              _Phase.choix => _choix(context),
+              _Phase.feuille => _feuille(context),
+              _Phase.grille => _grille(context),
+              _Phase.questions => s.passageFini ? _fin(context) : _question(context),
+            },
           ),
         ),
       ),
+    );
+  }
+
+  Widget _grandBouton(String texte, VoidCallback? action, {bool principal = true}) => principal
+      ? FilledButton(
+          onPressed: action,
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+          child: Text(texte))
+      : OutlinedButton(
+          onPressed: action,
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+          child: Text(texte));
+
+  Widget _choix(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Commence par une feuille blanche', style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 12),
+        const Text('Sur ta feuille, écris tout ce que tu sais du chapitre, sans rien regarder. '
+            'Ensuite tu cocheras les notions que tu as écrites : celles que tu as oubliées '
+            'passeront en premier dans les questions.'),
+        const SizedBox(height: 8),
+        Text('Pourquoi : sans aucune question pour t\'aider, tu vois vraiment ce que tu as oublié.',
+            style: theme.textTheme.bodySmall),
+        const SizedBox(height: 24),
+        const Text('Durée :'),
+        const SizedBox(height: 8),
+        SegmentedButton<int>(
+          segments: const [
+            ButtonSegment(value: 5, label: Text('5 min')),
+            ButtonSegment(value: 10, label: Text('10 min')),
+            ButtonSegment(value: 15, label: Text('15 min')),
+          ],
+          selected: {_minutes},
+          onSelectionChanged: (v) => setState(() => _minutes = v.first),
+        ),
+        const Spacer(),
+        _grandBouton('Passer : directement les questions',
+            () => setState(() => _demarrerQuestions({})),
+            principal: false),
+        const SizedBox(height: 8),
+        _grandBouton('Commencer la feuille blanche', _demarrerFeuille),
+      ],
+    );
+  }
+
+  Widget _feuille(BuildContext context) {
+    final theme = Theme.of(context);
+    final total = Duration(minutes: _minutes);
+    final reste = total - _chronoFeuille.elapsed;
+    final fini = reste <= Duration.zero;
+    String mmss(Duration d) =>
+        '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LinearProgressIndicator(
+            value: (_chronoFeuille.elapsedMilliseconds / total.inMilliseconds).clamp(0, 1)),
+        const Spacer(),
+        Text(fini ? 'Temps écoulé' : mmss(reste),
+            textAlign: TextAlign.center, style: theme.textTheme.displayMedium),
+        const SizedBox(height: 16),
+        Text(
+          fini
+              ? 'Finis ta phrase, puis passe à la liste des notions.'
+              : 'Écris tout ce que tu sais du chapitre : définitions, dates, exemples, schémas.',
+          textAlign: TextAlign.center,
+        ),
+        const Spacer(),
+        _grandBouton(fini ? 'Voir la liste des notions' : 'J\'ai fini', _finirFeuille),
+      ],
+    );
+  }
+
+  Widget _grille(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Qu\'as-tu écrit ?', style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        const Text('Coche seulement les notions que tu as vraiment écrites, même en partie. '
+            'Pas celles que tu « connais ».'),
+        const SizedBox(height: 12),
+        Expanded(
+          child: ListView(children: [
+            for (final n in _notions)
+              CheckboxListTile(
+                value: _ecrites.contains(n.id),
+                title: Text(n.titre),
+                onChanged: (v) => setState(() => v! ? _ecrites.add(n.id) : _ecrites.remove(n.id)),
+              ),
+          ]),
+        ),
+        Text('${_ecrites.length} sur ${_notions.length} notions écrites',
+            textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+        const SizedBox(height: 8),
+        _grandBouton('Passer aux questions', _validerGrille),
+      ],
     );
   }
 
@@ -120,54 +330,76 @@ class _EcranTestState extends State<EcranTest> {
           ),
         ),
         if (!_reponseVisible)
-          FilledButton(
-            onPressed: () => setState(() {
+          _grandBouton('Voir la correction', () {
+            setState(() {
               _duree = _chrono.elapsed;
               _reponseVisible = true;
-            }),
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-            child: const Text('Voir la correction'),
-          )
-        else ...[
-          Text('Compare avec ta feuille. Tu avais :', textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-          Row(children: [
-            _bouton('Faux', Colors.red, Resultat.faux),
-            const SizedBox(width: 8),
-            _bouton('À moitié', Colors.orange, Resultat.moitie),
-            const SizedBox(width: 8),
-            _bouton('Juste', Colors.green, Resultat.juste),
-          ]),
-        ],
+            });
+          })
+        else if (_resultatEnAttente == null)
+          ..._boutonsResultat()
+        else
+          ..._boutonsCause(),
       ],
     );
   }
 
-  Widget _bouton(String texte, Color couleur, Resultat r) => Expanded(
-        child: FilledButton(
-          onPressed: () => _repondre(r),
-          style: FilledButton.styleFrom(
-              backgroundColor: couleur,
-              foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(56)),
-          child: Text(texte),
+  /// Les trois boutons empilés, « Faux » en bas, sous le pouce : quand on
+  /// hésite, le geste le plus facile est le plus sévère (on se juge souvent
+  /// trop bien). Tous de la même taille, pour ne pousser vers aucun.
+  List<Widget> _boutonsResultat() => [
+        const Text('Compare avec ta feuille. Tu avais :', textAlign: TextAlign.center),
+        const SizedBox(height: 8),
+        _bouton('Juste', Colors.green, Resultat.juste),
+        const SizedBox(height: 8),
+        _bouton('À moitié', Colors.orange, Resultat.moitie),
+        const SizedBox(height: 8),
+        _bouton('Faux', Colors.red, Resultat.faux),
+      ];
+
+  Widget _bouton(String texte, Color couleur, Resultat r) => OutlinedButton(
+        onPressed: () => _choisir(r),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(52),
+          foregroundColor: couleur,
+          side: BorderSide(color: couleur, width: 2),
         ),
+        child: Text(texte, style: const TextStyle(fontWeight: FontWeight.bold)),
       );
+
+  List<Widget> _boutonsCause() => [
+        const Text('Pourquoi ?', textAlign: TextAlign.center),
+        const SizedBox(height: 8),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final c in CauseErreur.values)
+              ActionChip(label: Text(c.libelle), onPressed: () => _repondre(_resultatEnAttente!, c)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: () => _repondre(_resultatEnAttente!, null),
+          child: const Text('Je ne sais pas'),
+        ),
+      ];
 
   Widget _fin(BuildContext context) {
     final theme = Theme.of(context);
     final note = s.notePremierPassage!;
-    final chapitre = widget.stockage.donnees.chapitre(s.chapitreId);
-    final objectif = widget.stockage.donnees.matiere(chapitre?.matiereId ?? '')?.objectif ?? 10;
-
-    final aReprendre = s.aReprendre.length;
-    final matiere = widget.stockage.donnees.matiere(chapitre?.matiereId ?? '');
+    final donnees = widget.stockage.donnees;
+    final chapitre = donnees.chapitre(s.chapitreId);
+    final matiere = donnees.matiere(chapitre?.matiereId ?? '');
+    final objectif = matiere?.objectif ?? 10;
     final limite = matiere?.limiteRouge ?? 10;
+    final aReprendre = s.aReprendre.length;
     final notionsFaibles = [
       for (final e in s.notesDesNotions.entries)
-        if (e.key != null && e.value < objectif)
-          (widget.stockage.donnees.notion(e.key!)?.titre ?? '?', e.value),
+        if (e.key != null && e.value < objectif) (donnees.notion(e.key!)?.titre ?? '?', e.value),
     ]..sort((a, b) => a.$2.compareTo(b.$2));
+    final causes = s.causes;
     return ListView(
       children: [
         const SizedBox(height: 16),
@@ -193,6 +425,11 @@ class _EcranTestState extends State<EcranTest> {
               Text(texteNote(n)),
             ]),
         ],
+        if (causes.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text('Tes erreurs :', style: theme.textTheme.titleSmall),
+          Text(causes.entries.map((e) => '${e.key.libelle} × ${e.value}').join(' · ')),
+        ],
         const SizedBox(height: 24),
         if (aReprendre > 0)
           Text(
@@ -205,23 +442,18 @@ class _EcranTestState extends State<EcranTest> {
           Text(s.enReprise ? 'Tout est juste maintenant. Bravo.' : 'Tout juste du premier coup !',
               textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
         const SizedBox(height: 24),
-        if (aReprendre > 0)
-          FilledButton(
-            onPressed: () => setState(() {
+        if (aReprendre > 0) ...[
+          _grandBouton('Reprendre les $aReprendre erreur(s)', () {
+            setState(() {
               s.lancerReprise();
               _chrono
                 ..reset()
                 ..start();
-            }),
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-            child: Text('Reprendre les $aReprendre erreur(s)'),
-          ),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          onPressed: _quitter,
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-          child: const Text('Terminer'),
-        ),
+            });
+          }),
+          const SizedBox(height: 8),
+        ],
+        _grandBouton('Terminer', _quitter, principal: false),
       ],
     );
   }

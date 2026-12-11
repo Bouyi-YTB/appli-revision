@@ -11,6 +11,8 @@ avec une sauvegarde en fichier.
   Le plus rapide : coller la fiche de chapitre. Chaque titre `#` devient une notion,
   chaque ligne `question | réponse` une question rangée sous ce titre.
   Chaque notion a un type (vocabulaire, définition, formule, raisonnement), qui servira à l'étape 6.
+- **Feuille blanche** (avant le test, si le chapitre a des notions) : 5, 10 ou 15 min pour écrire
+  tout ce que tu sais, puis tu coches les notions écrites ; les oubliées passent en premier.
 - **Test cours caché** : une question à la fois, tu écris ta réponse sur ta feuille,
   tu regardes la correction, tu dis juste / à moitié / faux.
   Puis **reprise** des seules erreurs jusqu'à tout juste.
@@ -22,10 +24,13 @@ avec une sauvegarde en fichier.
 - **Contrôles** : date et chapitres à l'avance, puis la vraie note
   (pour vérifier plus tard si les couleurs prédisent bien).
 - **Journal** des réponses : on ajoute, on ne modifie jamais.
+- **Cause de chaque erreur** (oubli, confusion, consigne mal lue, méthode, question fausse),
+  résumée en fin de test et dans la page du chapitre.
 - **Export / import** d'une sauvegarde (menu ⋮ de l'accueil), avec un rappel si la dernière date de plus de 7 jours.
 
 ![Accueil et matière](docs/captures_matiere.png)
 ![Notions et fin de test](docs/captures_notions.png)
+![Feuille blanche et cause des erreurs](docs/captures_test_v2.png)
 
 ## Installer sur un téléphone Android
 
