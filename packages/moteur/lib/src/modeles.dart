@@ -144,9 +144,16 @@ class Question {
 }
 
 /// Ce que l'élève dit de sa réponse, après avoir comparé avec la correction.
+///
+/// « À moitié » vaut 0,35 et pas 0,5 (demande de l'élève, 11 déc. 2026) :
+/// quand on se corrige soi-même, on a tendance à se juger trop bien
+/// (illusion de savoir, Koriat et Bjork 2005, cité dans phase2_coeur), et une
+/// réponse à moitié juste rapporte rarement la moitié des points au contrôle.
+/// Le journal garde « à moitié », pas les points : changer cette valeur
+/// recalcule toutes les notes, sans rien perdre.
 enum Resultat {
   juste(1),
-  moitie(0.5),
+  moitie(0.35),
   faux(0);
 
   final double points;

@@ -30,7 +30,7 @@ void main() {
       s.repondre(Resultat.moitie);
       s.repondre(Resultat.juste);
       expect(s.passageFini, isTrue);
-      expect(s.notePremierPassage, 12.5); // 2,5 / 4 × 20
+      expect(s.notePremierPassage, closeTo(11.75, 1e-9)); // 2,35 / 4 × 20
       expect(s.aReprendre.length, 2);
 
       s.lancerReprise();
@@ -44,7 +44,7 @@ void main() {
       s.repondre(Resultat.juste);
       expect(s.toutEstJuste, isTrue);
       // La reprise ne change pas la note.
-      expect(s.notePremierPassage, 12.5);
+      expect(s.notePremierPassage, closeTo(11.75, 1e-9));
       expect(s.essais.length, 7);
     });
 
@@ -108,7 +108,7 @@ void main() {
       expect(copie.matieres.single.objectif, 15);
       expect(copie.questionsDe(chap.id).length, 4);
       expect(copie.essais.length, 4);
-      expect(copie.derniereNote(chap.id), 10);
+      expect(copie.derniereNote(chap.id), closeTo(7, 1e-9)); // 4 × « à moitié » = 0,35 × 20
       expect(copie.controlesDuChapitre(chap.id).single.sur20, 14);
     });
 

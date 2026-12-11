@@ -111,7 +111,7 @@ class SeanceDeTest {
   Map<String?, double> get notesDesNotions => notesParNotion(essais.where((e) => e.passage == 1));
 }
 
-/// Note sur 20 d'une liste d'essais : juste = 1, à moitié = 0,5, faux = 0.
+/// Note sur 20 d'une liste d'essais : juste = 1, à moitié = 0,35, faux = 0.
 double noteSur20(Iterable<Essai> essais) {
   final l = essais.toList();
   if (l.isEmpty) return 0;
