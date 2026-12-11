@@ -29,9 +29,15 @@ avec une sauvegarde en fichier.
 
 ## Installer sur un téléphone Android
 
-À chaque envoi sur `main`, GitHub construit l'APK tout seul :
-onglet **Actions** → dernier passage vert → **appli-revision-apk** (en bas) → dézipper → ouvrir le `.apk`
-sur le téléphone (autoriser l'installation depuis cette source).
+1. Télécharger `revision.apk` sur la page de la [dernière version](https://github.com/Bouyi-YTB/appli-revision/releases/latest).
+2. L'ouvrir sur le téléphone (autoriser l'installation depuis cette source).
+
+## Mises à jour
+
+À chaque envoi sur `main`, GitHub teste l'appli, construit l'APK signé avec la clé fixe
+(secrets `KEYSTORE_BASE64` et `KEYSTORE_PASSWORD`) et publie une nouvelle version.
+Dans l'appli, un bandeau « Nouvelle version » apparaît à l'ouverture : un bouton
+télécharge et installe la mise à jour. Les données restent.
 
 ## Organisation du code
 
