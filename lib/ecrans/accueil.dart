@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moteur/moteur.dart';
 
 import '../stockage/stockage.dart';
+import 'maj.dart';
 import 'matiere.dart';
 import 'outils.dart';
 
@@ -73,11 +74,15 @@ class EcranAccueil extends StatelessWidget {
                     await stockage.exporter();
                   } else if (v == 'importer') {
                     await _importer(context);
+                  } else if (v == 'maj' && context.mounted) {
+                    await Navigator.push(
+                        context, MaterialPageRoute(builder: (_) => const EcranMiseAJour()));
                   }
                 },
                 itemBuilder: (_) => const [
                   PopupMenuItem(value: 'exporter', child: Text('Exporter une sauvegarde')),
                   PopupMenuItem(value: 'importer', child: Text('Importer une sauvegarde')),
+                  PopupMenuItem(value: 'maj', child: Text('Mettre à jour l\'appli')),
                 ],
               ),
             ],
@@ -95,6 +100,17 @@ class EcranAccueil extends StatelessWidget {
                       'pour ne pas les écraser. Importe une sauvegarde. (${stockage.erreurChargement})'),
                   actions: [
                     TextButton(onPressed: () => _importer(context), child: const Text('Importer')),
+                  ],
+                ),
+              if (stockage.majDispo != null)
+                MaterialBanner(
+                  content: Text('Nouvelle version de l\'appli : ${stockage.majDispo!.nom}.'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.push(
+                          context, MaterialPageRoute(builder: (_) => const EcranMiseAJour())),
+                      child: const Text('Mettre à jour'),
+                    ),
                   ],
                 ),
               if (stockage.erreurEcriture != null)

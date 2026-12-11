@@ -41,6 +41,9 @@ dependencies:
   shared_preferences: ^2.5.6
   moteur:
     path: packages/moteur
+  http: ^1.7.0
+  package_info_plus: ^10.2.2
+  ota_update: ^7.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

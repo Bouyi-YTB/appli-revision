@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:moteur/moteur.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../maj/mise_a_jour.dart';
+
 import 'fichier.dart' if (dart.library.js_interop) 'navigateur.dart' as support;
 
 /// Garde les données en mémoire, les enregistre sur l'appareil
@@ -12,6 +14,19 @@ import 'fichier.dart' if (dart.library.js_interop) 'navigateur.dart' as support;
 class Stockage extends ChangeNotifier {
   Donnees donnees = Donnees();
   String? erreurChargement;
+
+  /// Nouvelle version de l'appli trouvée au démarrage (null sinon).
+  VersionDispo? majDispo;
+
+  /// Vérifie sans bruit s'il existe une nouvelle version.
+  Future<void> verifierMiseAJour() async {
+    try {
+      majDispo = await chercherMiseAJour();
+      notifyListeners();
+    } catch (_) {
+      // Pas de réseau, ou versions pas encore publiques : on ne dit rien.
+    }
+  }
 
   /// Dernière erreur d'écriture (null si tout va bien).
   String? erreurEcriture;

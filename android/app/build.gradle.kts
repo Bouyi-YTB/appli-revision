@@ -10,6 +10,7 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -29,11 +30,25 @@ android {
         versionName = flutter.versionName
     }
 
+    // Clé de signature fixe : sans elle, chaque version a une signature
+    // différente et Android refuse la mise à jour (« package en conflit »).
+    // Sur GitHub, la clé vient des secrets KEYSTORE_BASE64 et KEYSTORE_PASSWORD.
+    val cle = System.getenv("KEYSTORE_PATH")
+    signingConfigs {
+        if (cle != null) {
+            create("fixe") {
+                storeFile = file(cle)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = "revision"
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (cle != null) signingConfigs.getByName("fixe")
+                            else signingConfigs.getByName("debug")
         }
     }
 }
@@ -46,4 +61,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Demandé par ota_update (mise à jour depuis l'appli).
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

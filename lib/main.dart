@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'ecrans/accueil.dart';
@@ -7,6 +8,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final stockage = Stockage();
   await stockage.charger();
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    stockage.verifierMiseAJour();
+  }
   runApp(AppliRevision(stockage: stockage));
 }
 

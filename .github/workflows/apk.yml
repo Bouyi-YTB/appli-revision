@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   construire:
     runs-on: ubuntu-latest
@@ -25,10 +28,43 @@ jobs:
         run: dart pub get && dart test
       - name: Tests de l'appli
         run: flutter pub get && flutter analyze && flutter test
+
+      # La clé fixe permet d'installer chaque version par-dessus la précédente.
+      - name: Clé de signature
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::Secret KEYSTORE_BASE64 absent : APK signé avec une clé de test, version non publiée."
+            exit 0
+          fi
+          echo "CLE_FIXE=oui" >> "$GITHUB_ENV"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/revision.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/revision.jks" >> "$GITHUB_ENV"
+
+      # Le numéro de version monte à chaque passage : l'appli sait ainsi
+      # qu'une version plus récente existe.
       - name: Construire l'APK
-        run: flutter build apk --release
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          flutter build apk --release \
+            --build-number=${{ github.run_number }} \
+            --build-name=0.1.${{ github.run_number }}
+          cp build/app/outputs/flutter-apk/app-release.apk revision.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: appli-revision-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: revision.apk
           retention-days: 30
+
+      - name: Publier la version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.CLE_FIXE == 'oui'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v0.1.${{ github.run_number }}" revision.apk \
+            --title "Version 0.1.${{ github.run_number }}" \
+            --notes "${{ github.event.head_commit.message }}" \
+            --target "${{ github.sha }}"
