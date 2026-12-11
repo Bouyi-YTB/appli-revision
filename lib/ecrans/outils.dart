@@ -23,6 +23,26 @@ String texteDate(DateTime d) {
   return '${deux(d.day)}/${deux(d.month)}/${d.year}';
 }
 
+String texteDateCourte(DateTime d) {
+  const jours = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+  const mois = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  return '${jours[d.weekday - 1]} ${d.day} ${mois[d.month - 1]}';
+}
+
+/// « dans 3 jours », « demain », « aujourd'hui », « il y a 2 jours ».
+String texteDans(DateTime d) {
+  final auj = DateTime.now();
+  final n = DateTime(d.year, d.month, d.day).difference(DateTime(auj.year, auj.month, auj.day)).inDays;
+  if (n == 0) return "aujourd'hui";
+  if (n == 1) return 'demain';
+  if (n > 1) return 'dans $n jours';
+  if (n == -1) return 'hier';
+  return 'il y a ${-n} jours';
+}
+
+String texteNombre(double x) =>
+    x == x.roundToDouble() ? x.toStringAsFixed(0) : x.toString().replaceAll('.', ',');
+
 double? lireNombre(String s) => double.tryParse(s.trim().replaceAll(',', '.'));
 
 /// Petite fenêtre avec un ou plusieurs champs. Renvoie les textes, ou null si annulé.
@@ -98,12 +118,13 @@ void message(BuildContext context, String texte) =>
 /// Pastille de couleur d'un chapitre.
 class Pastille extends StatelessWidget {
   final Couleur couleur;
-  const Pastille(this.couleur, {super.key});
+  final double taille;
+  const Pastille(this.couleur, {super.key, this.taille = 16});
 
   @override
   Widget build(BuildContext context) => Container(
-        width: 16,
-        height: 16,
+        width: taille,
+        height: taille,
         decoration: BoxDecoration(color: couleurAffichee(couleur), shape: BoxShape.circle),
       );
 }

@@ -6,19 +6,26 @@ avec une sauvegarde en fichier.
 
 ## Étape 1 (cette version)
 
-- **Matières** avec un objectif sur 20.
-- **Chapitres** et leurs **questions** (une par une, ou collées d'un coup : `question | réponse`, une par ligne).
+- **Matières** avec un objectif sur 20, un coefficient et une limite du rouge (10/20 par défaut, réglable).
+- **Chapitres**, découpés en **notions**, avec leurs **questions**.
+  Le plus rapide : coller la fiche de chapitre. Chaque titre `#` devient une notion,
+  chaque ligne `question | réponse` une question rangée sous ce titre.
+  Chaque notion a un type (vocabulaire, définition, formule, raisonnement), qui servira à l'étape 6.
 - **Test cours caché** : une question à la fois, tu écris ta réponse sur ta feuille,
   tu regardes la correction, tu dis juste / à moitié / faux.
   Puis **reprise** des seules erreurs jusqu'à tout juste.
-  Seule la note du **premier passage** compte.
-- **Couleur** de chaque chapitre d'après le dernier test : vert = objectif atteint,
-  orange = entre 10 et l'objectif, rouge = sous 10, gris = jamais testé.
-- **Vraie note** du contrôle à saisir après coup (pour vérifier plus tard si les couleurs prédisent bien).
+  Seule la note du **premier passage** compte. Elle est calculée **par notion** :
+  chaque notion pèse autant, quel que soit son nombre de questions.
+  À la fin, l'appli montre les notions sous ton objectif.
+- **Couleur** de chaque chapitre et de chaque notion d'après le dernier test : vert = objectif atteint,
+  orange = entre la limite du rouge et l'objectif, rouge = en dessous, gris = jamais testé.
+- **Contrôles** : date et chapitres à l'avance, puis la vraie note
+  (pour vérifier plus tard si les couleurs prédisent bien).
 - **Journal** des réponses : on ajoute, on ne modifie jamais.
-- **Export / import** d'une sauvegarde (menu ⋮ de l'accueil).
+- **Export / import** d'une sauvegarde (menu ⋮ de l'accueil), avec un rappel si la dernière date de plus de 7 jours.
 
-![Captures de l'étape 1](docs/captures_etape1.png)
+![Accueil et matière](docs/captures_matiere.png)
+![Notions et fin de test](docs/captures_notions.png)
 
 ## Installer sur un téléphone Android
 

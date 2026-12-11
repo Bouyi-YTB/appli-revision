@@ -35,12 +35,27 @@ class Stockage extends ChangeNotifier {
   /// Envoie la sauvegarde (Drive, mail, Fichiers…) via le menu Partager.
   Future<void> exporter() async {
     final date = DateTime.now().toIso8601String().substring(0, 10);
+    final avant = donnees.dernierExport;
+    donnees.dernierExport = DateTime.now();
     final octets = Uint8List.fromList(utf8.encode(donnees.versTexte()));
-    await SharePlus.instance.share(ShareParams(
+    final r = await SharePlus.instance.share(ShareParams(
       files: [XFile.fromData(octets, mimeType: 'application/json')],
       fileNameOverrides: ['sauvegarde_revision_$date.json'],
       subject: 'Sauvegarde appli de révision',
     ));
+    if (r.status == ShareResultStatus.dismissed) {
+      donnees.dernierExport = avant;
+    }
+    notifyListeners();
+    if (erreurChargement == null) await support.ecrireTexte(donnees.versTexte());
+  }
+
+  /// Vrai s'il faut rappeler d'exporter : des données, et pas d'export
+  /// depuis plus de 7 jours.
+  bool get sauvegardeConseillee {
+    if (donnees.estVide) return false;
+    final d = donnees.dernierExport;
+    return d == null || DateTime.now().difference(d).inDays >= 7;
   }
 
   /// Choisit un fichier de sauvegarde et le lit, sans encore remplacer les données.

@@ -18,6 +18,10 @@ class EcranTest extends StatefulWidget {
 class _EcranTestState extends State<EcranTest> {
   bool _reponseVisible = false;
 
+  /// Chronomètre du temps de réflexion sur la question affichée.
+  final Stopwatch _chrono = Stopwatch()..start();
+  Duration? _duree;
+
   /// Nombre de réponses déjà écrites dans le journal.
   int _dejaEnregistres = 0;
 
@@ -33,8 +37,12 @@ class _EcranTestState extends State<EcranTest> {
 
   void _repondre(Resultat r) {
     setState(() {
-      s.repondre(r);
+      s.repondre(r, duree: _duree);
       _reponseVisible = false;
+      _duree = null;
+      _chrono
+        ..reset()
+        ..start();
     });
     // Chaque passage fini est enregistré tout de suite, pour ne rien perdre.
     if (s.passageFini) _enregistrer();
@@ -120,7 +128,10 @@ class _EcranTestState extends State<EcranTest> {
         ),
         if (!_reponseVisible)
           FilledButton(
-            onPressed: () => setState(() => _reponseVisible = true),
+            onPressed: () => setState(() {
+              _duree = _chrono.elapsed;
+              _reponseVisible = true;
+            }),
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
             child: const Text('Voir la correction'),
           )
@@ -155,15 +166,22 @@ class _EcranTestState extends State<EcranTest> {
     final note = s.notePremierPassage!;
     final chapitre = widget.stockage.donnees.chapitre(s.chapitreId);
     final objectif = widget.stockage.donnees.matiere(chapitre?.matiereId ?? '')?.objectif ?? 10;
+
     final aReprendre = s.aReprendre.length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final matiere = widget.stockage.donnees.matiere(chapitre?.matiereId ?? '');
+    final limite = matiere?.limiteRouge ?? 10;
+    final notionsFaibles = [
+      for (final e in s.notesDesNotions.entries)
+        if (e.key != null && e.value < objectif)
+          (widget.stockage.donnees.notion(e.key!)?.titre ?? '?', e.value),
+    ]..sort((a, b) => a.$2.compareTo(b.$2));
+    return ListView(
       children: [
-        const Spacer(),
+        const SizedBox(height: 16),
         Text('Premier passage', textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Pastille(couleurPour(note, objectif)),
+          Pastille(couleurPour(note, objectif, limiteRouge: limite)),
           const SizedBox(width: 12),
           Text(texteNote(note), style: theme.textTheme.displayMedium),
         ]),
@@ -171,7 +189,18 @@ class _EcranTestState extends State<EcranTest> {
         Text('C\'est cette note qui compte : elle mesure ce que tu sais vraiment, '
             'avant d\'avoir vu les corrections.',
             textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
-        const SizedBox(height: 32),
+        if (notionsFaibles.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text('Notions sous ton objectif :', style: theme.textTheme.titleSmall),
+          for (final (titre, n) in notionsFaibles)
+            Row(children: [
+              Pastille(couleurPour(n, objectif, limiteRouge: limite), taille: 12),
+              const SizedBox(width: 8),
+              Expanded(child: Text(titre)),
+              Text(texteNote(n)),
+            ]),
+        ],
+        const SizedBox(height: 24),
         if (aReprendre > 0)
           Text(
             s.enReprise
@@ -182,10 +211,15 @@ class _EcranTestState extends State<EcranTest> {
         else
           Text(s.enReprise ? 'Tout est juste maintenant. Bravo.' : 'Tout juste du premier coup !',
               textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
-        const Spacer(),
+        const SizedBox(height: 24),
         if (aReprendre > 0)
           FilledButton(
-            onPressed: () => setState(s.lancerReprise),
+            onPressed: () => setState(() {
+              s.lancerReprise();
+              _chrono
+                ..reset()
+                ..start();
+            }),
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
             child: Text('Reprendre les $aReprendre erreur(s)'),
           ),

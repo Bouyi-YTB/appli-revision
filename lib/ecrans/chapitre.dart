@@ -5,52 +5,84 @@ import '../stockage/stockage.dart';
 import 'outils.dart';
 import 'test.dart';
 
+const _exempleFiche = '''# Les croisades
+Qui lance l'appel en 1095, et où ? | Le pape Urbain II, au concile de Clermont
+# La Reconquista
+Jusqu'à quand dure-t-elle ? | 1492''';
+
 class EcranChapitre extends StatelessWidget {
   final Stockage stockage;
   final String chapitreId;
   const EcranChapitre({super.key, required this.stockage, required this.chapitreId});
 
-  Future<void> _ajouterQuestion(BuildContext context) async {
-    final r = await demanderTextes(context,
-        titre: 'Nouvelle question',
-        libelles: ['Question', 'Réponse (comme dans ton cours)'],
-        multiligne: [true, true]);
-    if (r == null || r[0].isEmpty || r[1].isEmpty) return;
-    await stockage.changer((d) => d.ajouterQuestion(chapitreId, r[0], r[1]));
+  // ---------- Notions ----------
+
+  Future<void> _notion(BuildContext context, {Notion? existante}) async {
+    final r = await showDialog<(String, TypeNotion?)>(
+      context: context,
+      builder: (_) => _DialogueNotion(titre: existante?.titre, type: existante?.type),
+    );
+    if (r == null || r.$1.isEmpty) return;
+    await stockage.changer((d) {
+      if (existante == null) {
+        d.ajouterNotion(chapitreId, r.$1, type: r.$2);
+      } else {
+        existante.titre = r.$1;
+        existante.type = r.$2;
+      }
+    });
   }
 
-  Future<void> _collerQuestions(BuildContext context) async {
+  Future<void> _supprimerNotion(BuildContext context, Notion n) async {
+    final ok = await confirmer(context, 'Supprimer la notion « ${n.titre} » ?',
+        'Ses questions restent dans le chapitre, rangées dans « Sans notion ».');
+    if (ok) await stockage.changer((d) => d.supprimerNotion(n.id));
+  }
+
+  // ---------- Questions ----------
+
+  Future<void> _question(BuildContext context, {Question? existante, String? notionId}) async {
+    final r = await showDialog<_QuestionSaisie>(
+      context: context,
+      builder: (_) => _DialogueQuestion(
+        notions: stockage.donnees.notionsDe(chapitreId),
+        enonce: existante?.enonce,
+        reponse: existante?.reponse,
+        notionId: existante?.notionId ?? notionId,
+      ),
+    );
+    if (r == null || r.enonce.isEmpty || r.reponse.isEmpty) return;
+    await stockage.changer((d) {
+      if (existante == null) {
+        d.ajouterQuestion(chapitreId, r.enonce, r.reponse, notionId: r.notionId);
+      } else {
+        existante
+          ..enonce = r.enonce
+          ..reponse = r.reponse
+          ..notionId = r.notionId;
+      }
+    });
+  }
+
+  Future<void> _collerFiche(BuildContext context) async {
     final r = await demanderTextes(context,
-        titre: 'Coller plusieurs questions',
-        libelles: ['Une par ligne :  question | réponse'],
+        titre: 'Coller la fiche ou des questions',
+        libelles: [
+          'Titres en « # » = notions. Questions : question | réponse\n\nExemple :\n$_exempleFiche'
+        ],
         multiligne: [true],
         bouton: 'Ajouter');
     if (r == null || r[0].isEmpty) return;
-    final lu = lireQuestionsCollees(r[0]);
-    await stockage.changer((d) {
-      for (final (q, rep) in lu.questions) {
-        d.ajouterQuestion(chapitreId, q, rep);
-      }
-    });
+    final fiche = lireFiche(r[0]);
+    late ({int notionsCreees, int questionsAjoutees}) bilan;
+    await stockage.changer((d) => bilan = d.importerFiche(chapitreId, fiche));
     if (!context.mounted) return;
-    var texte = '${lu.questions.length} question(s) ajoutée(s).';
-    if (lu.lignesSansReponse.isNotEmpty) {
-      texte += ' Lignes ignorées (pas de « | ») : ${lu.lignesSansReponse.join(', ')}.';
+    var texte = '${bilan.notionsCreees} notion(s) créée(s), ${bilan.questionsAjoutees} question(s) ajoutée(s).';
+    if (fiche.lignesIgnorees.isNotEmpty) {
+      texte += ' ${fiche.lignesIgnorees.length} ligne(s) de texte ignorée(s) '
+          '(ni titre « # », ni « question | réponse »).';
     }
     message(context, texte);
-  }
-
-  Future<void> _modifierQuestion(BuildContext context, Question q) async {
-    final r = await demanderTextes(context,
-        titre: 'Modifier la question',
-        libelles: ['Question', 'Réponse'],
-        valeurs: [q.enonce, q.reponse],
-        multiligne: [true, true]);
-    if (r == null || r[0].isEmpty || r[1].isEmpty) return;
-    await stockage.changer((_) {
-      q.enonce = r[0];
-      q.reponse = r[1];
-    });
   }
 
   Future<void> _supprimerQuestion(BuildContext context, Question q) async {
@@ -58,7 +90,9 @@ class EcranChapitre extends StatelessWidget {
     if (ok) await stockage.changer((d) => d.supprimerQuestion(q.id));
   }
 
-  Future<void> _modifierChapitre(BuildContext context, Chapitre c) async {
+  // ---------- Chapitre ----------
+
+  Future<void> _renommer(BuildContext context, Chapitre c) async {
     final r = await demanderTextes(context,
         titre: 'Renommer le chapitre', libelles: ['Titre'], valeurs: [c.titre]);
     if (r == null || r[0].isEmpty) return;
@@ -67,29 +101,10 @@ class EcranChapitre extends StatelessWidget {
 
   Future<void> _supprimerChapitre(BuildContext context, Chapitre c) async {
     final ok = await confirmer(context, 'Supprimer « ${c.titre} » ?',
-        'Ses questions et tous ses résultats de tests seront effacés.');
+        'Ses notions, questions et tous ses résultats de tests seront effacés.');
     if (!ok) return;
     await stockage.changer((d) => d.supprimerChapitre(c.id));
     if (context.mounted) Navigator.pop(context);
-  }
-
-  Future<void> _saisirNoteReelle(BuildContext context) async {
-    final r = await demanderTextes(context,
-        titre: 'Ta vraie note au contrôle',
-        libelles: ['Note', 'Sur'],
-        valeurs: ['', '20'],
-        claviers: [
-          const TextInputType.numberWithOptions(decimal: true),
-          const TextInputType.numberWithOptions(decimal: true),
-        ]);
-    if (r == null) return;
-    final note = lireNombre(r[0]);
-    final sur = lireNombre(r[1]);
-    if (note == null || sur == null || sur <= 0 || note < 0 || note > sur) {
-      if (context.mounted) message(context, 'Note impossible.');
-      return;
-    }
-    await stockage.changer((d) => d.ajouterNoteReelle(chapitreId, note, sur: sur));
   }
 
   void _lancerTest(BuildContext context, List<Question> questions) {
@@ -113,8 +128,10 @@ class EcranChapitre extends StatelessWidget {
         final c = d.chapitre(chapitreId);
         if (c == null) return const Scaffold();
         final questions = d.questionsDe(c.id);
+        final notions = d.notionsDe(c.id);
+        final sansNotion = questions.where((q) => q.notionId == null).toList();
         final seances = d.seancesDe(c.id).reversed.toList();
-        final notes = d.notesReellesDe(c.id).reversed.toList();
+        final controles = d.controlesDuChapitre(c.id);
         final theme = Theme.of(context);
         return Scaffold(
           appBar: AppBar(
@@ -122,13 +139,11 @@ class EcranChapitre extends StatelessWidget {
             actions: [
               PopupMenuButton<String>(
                 onSelected: (v) => switch (v) {
-                  'renommer' => _modifierChapitre(context, c),
+                  'renommer' => _renommer(context, c),
                   'supprimer' => _supprimerChapitre(context, c),
-                  'note' => _saisirNoteReelle(context),
                   _ => null,
                 },
                 itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'note', child: Text('Saisir ma vraie note')),
                   PopupMenuItem(value: 'renommer', child: Text('Renommer')),
                   PopupMenuItem(value: 'supprimer', child: Text('Supprimer le chapitre')),
                 ],
@@ -148,38 +163,42 @@ class EcranChapitre extends StatelessWidget {
               Row(children: [
                 Pastille(d.couleurChapitre(c.id)),
                 const SizedBox(width: 8),
-                Text('Dernier test : ${texteNote(d.derniereNote(c.id))}'),
+                Expanded(child: Text('Dernier test : ${texteNote(d.derniereNote(c.id))}')),
               ]),
-              const SizedBox(height: 24),
+              for (final ctrl in controles)
+                if (ctrl.note == null && !ctrl.date.isBefore(DateTime.now().subtract(const Duration(days: 1))))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('Contrôle ${texteDans(ctrl.date)} (${texteDateCourte(ctrl.date)})',
+                        style: TextStyle(color: theme.colorScheme.primary)),
+                  ),
+              const SizedBox(height: 20),
               Row(children: [
-                Expanded(child: Text('Questions', style: theme.textTheme.titleMedium)),
+                Expanded(child: Text('Notions et questions', style: theme.textTheme.titleMedium)),
                 TextButton.icon(
-                    onPressed: () => _collerQuestions(context),
+                    onPressed: () => _collerFiche(context),
                     icon: const Icon(Icons.content_paste),
                     label: const Text('Coller')),
-                TextButton.icon(
-                    onPressed: () => _ajouterQuestion(context),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Ajouter')),
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.add),
+                  tooltip: 'Ajouter',
+                  onSelected: (v) => v == 'notion' ? _notion(context) : _question(context),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'notion', child: Text('Ajouter une notion')),
+                    PopupMenuItem(value: 'question', child: Text('Ajouter une question')),
+                  ],
+                ),
               ]),
-              if (questions.isEmpty)
+              if (questions.isEmpty && notions.isEmpty)
                 const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text('Ajoute des questions une par une, ou colle-les toutes '
-                      'd\'un coup (une par ligne : question | réponse).'),
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text('Le plus rapide : « Coller » ta fiche de chapitre. Chaque titre « # » '
+                      'devient une notion, et chaque ligne « question | réponse » une question '
+                      'rangée sous ce titre.\n\nExemple :\n$_exempleFiche'),
                 ),
-              for (final q in questions)
-                Card(
-                  child: ListTile(
-                    title: Text(q.enonce),
-                    subtitle: Text(q.reponse, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    onTap: () => _modifierQuestion(context, q),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () => _supprimerQuestion(context, q),
-                    ),
-                  ),
-                ),
+              for (final n in notions) _blocNotion(context, d, n),
+              if (sansNotion.isNotEmpty)
+                _blocQuestions(context, 'Sans notion', null, sansNotion, null),
               const SizedBox(height: 24),
               Text('Historique des tests', style: theme.textTheme.titleMedium),
               if (seances.isEmpty)
@@ -188,21 +207,16 @@ class EcranChapitre extends StatelessWidget {
               for (final s in seances)
                 ListTile(
                   dense: true,
-                  leading: Pastille(couleurPour(s.note, d.matiere(c.matiereId)?.objectif ?? 10)),
+                  contentPadding: EdgeInsets.zero,
+                  leading: Pastille(couleurPour(s.note, d.matiere(c.matiereId)?.objectif ?? 10,
+                      limiteRouge: d.matiere(c.matiereId)?.limiteRouge ?? 10)),
                   title: Text('${texteDate(s.date)} : ${texteNote(s.note)}'),
-                  subtitle: Text('${s.nombreQuestions} questions · '
-                      '${s.reprises} reprise(s) après le premier passage'),
+                  subtitle: Text('${s.nombreQuestions} questions · ${s.reprises} reprise(s)'
+                      '${s.notionsRatees.isEmpty ? '' : '\nÀ revoir : ${s.notionsRatees.map((id) => d.notion(id)?.titre ?? '?').join(', ')}'}'),
                 ),
-              if (notes.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text('Vraies notes', style: theme.textTheme.titleMedium),
-                for (final n in notes)
-                  ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.school_outlined),
-                    title: Text('${texteDate(n.date)} : ${_nombre(n.note)}/${_nombre(n.sur)}'),
-                  ),
-              ],
+              const SizedBox(height: 8),
+              Text('Les dates de contrôle et tes vraies notes se mettent dans la page de la matière.',
+                  style: theme.textTheme.bodySmall),
             ],
           ),
         );
@@ -210,6 +224,170 @@ class EcranChapitre extends StatelessWidget {
     );
   }
 
-  String _nombre(double x) =>
-      x == x.roundToDouble() ? x.toStringAsFixed(0) : x.toString().replaceAll('.', ',');
+  Widget _blocNotion(BuildContext context, Donnees d, Notion n) {
+    final note = d.derniereNoteNotion(n.id);
+    return _blocQuestions(
+      context,
+      n.titre,
+      '${n.type?.libelle ?? 'Type non choisi'} · ${texteNote(note)}',
+      d.questionsDeNotion(n.id),
+      n,
+      couleur: d.couleurNotion(n.id),
+    );
+  }
+
+  Widget _blocQuestions(BuildContext context, String titre, String? sousTitre,
+      List<Question> questions, Notion? notion,
+      {Couleur couleur = Couleur.gris}) {
+    return Card(
+      margin: const EdgeInsets.only(top: 8),
+      child: ExpansionTile(
+        leading: notion == null ? const Icon(Icons.help_outline) : Pastille(couleur),
+        title: Text(titre),
+        subtitle: Text([?sousTitre, '${questions.length} question(s)'].join(' · ')),
+        children: [
+          for (final q in questions)
+            ListTile(
+              title: Text(q.enonce),
+              subtitle: Text(q.reponse, maxLines: 2, overflow: TextOverflow.ellipsis),
+              onTap: () => _question(context, existante: q),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _supprimerQuestion(context, q),
+              ),
+            ),
+          OverflowBar(alignment: MainAxisAlignment.end, children: [
+            if (notion != null) ...[
+              TextButton(onPressed: () => _supprimerNotion(context, notion), child: const Text('Supprimer')),
+              TextButton(onPressed: () => _notion(context, existante: notion), child: const Text('Modifier')),
+            ],
+            TextButton.icon(
+              onPressed: () => _question(context, notionId: notion?.id),
+              icon: const Icon(Icons.add),
+              label: const Text('Question'),
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+class _DialogueNotion extends StatefulWidget {
+  final String? titre;
+  final TypeNotion? type;
+  const _DialogueNotion({this.titre, this.type});
+
+  @override
+  State<_DialogueNotion> createState() => _DialogueNotionState();
+}
+
+class _DialogueNotionState extends State<_DialogueNotion> {
+  late final _titre = TextEditingController(text: widget.titre ?? '');
+  late TypeNotion? _type = widget.type;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.titre == null ? 'Nouvelle notion' : 'Modifier la notion'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(
+          controller: _titre,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+              labelText: 'Titre (ex. Les croisades)', border: OutlineInputBorder()),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<TypeNotion?>(
+          initialValue: _type,
+          decoration: const InputDecoration(labelText: 'Type', border: OutlineInputBorder()),
+          items: [
+            const DropdownMenuItem(value: null, child: Text('Pas encore choisi')),
+            for (final t in TypeNotion.values) DropdownMenuItem(value: t, child: Text(t.libelle)),
+          ],
+          onChanged: (v) => setState(() => _type = v),
+        ),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (_titre.text.trim(), _type)),
+          child: const Text('Enregistrer'),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuestionSaisie {
+  final String enonce;
+  final String reponse;
+  final String? notionId;
+  const _QuestionSaisie(this.enonce, this.reponse, this.notionId);
+}
+
+class _DialogueQuestion extends StatefulWidget {
+  final List<Notion> notions;
+  final String? enonce;
+  final String? reponse;
+  final String? notionId;
+  const _DialogueQuestion({required this.notions, this.enonce, this.reponse, this.notionId});
+
+  @override
+  State<_DialogueQuestion> createState() => _DialogueQuestionState();
+}
+
+class _DialogueQuestionState extends State<_DialogueQuestion> {
+  late final _enonce = TextEditingController(text: widget.enonce ?? '');
+  late final _reponse = TextEditingController(text: widget.reponse ?? '');
+  late String? _notionId = widget.notionId;
+
+  @override
+  Widget build(BuildContext context) {
+    InputDecoration deco(String l) => InputDecoration(labelText: l, border: const OutlineInputBorder());
+    return AlertDialog(
+      title: Text(widget.enonce == null ? 'Nouvelle question' : 'Modifier la question'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String?>(
+            initialValue: _notionId,
+            isExpanded: true,
+            decoration: deco('Notion'),
+            items: [
+              const DropdownMenuItem(value: null, child: Text('Sans notion')),
+              for (final n in widget.notions)
+                DropdownMenuItem(value: n.id, child: Text(n.titre, overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) => setState(() => _notionId = v),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _enonce,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 6,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: deco('Question'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _reponse,
+            minLines: 2,
+            maxLines: 8,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: deco('Réponse (comme dans ton cours)'),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+        FilledButton(
+          onPressed: () => Navigator.pop(
+              context, _QuestionSaisie(_enonce.text.trim(), _reponse.text.trim(), _notionId)),
+          child: const Text('Enregistrer'),
+        ),
+      ],
+    );
+  }
 }

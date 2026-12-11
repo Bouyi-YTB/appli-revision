@@ -5,42 +5,53 @@ import 'modeles.dart';
 /// Toutes les données de l'élève. Elles tiennent dans un seul fichier JSON,
 /// qu'on peut exporter et réimporter (sauvegarde).
 class Donnees {
-  static const versionFormat = 1;
+  /// 2 : notions, contrôles, coefficient et limite du rouge.
+  static const versionFormat = 2;
 
   final List<Matiere> matieres;
   final List<Chapitre> chapitres;
+  final List<Notion> notions;
   final List<Question> questions;
   final List<Essai> _essais;
-  final List<NoteReelle> notesReelles;
+  final List<Controle> controles;
+
+  /// Date du dernier export, pour rappeler de faire une sauvegarde.
+  DateTime? dernierExport;
 
   Donnees({
     List<Matiere>? matieres,
     List<Chapitre>? chapitres,
+    List<Notion>? notions,
     List<Question>? questions,
     List<Essai>? essais,
-    List<NoteReelle>? notesReelles,
+    List<Controle>? controles,
+    this.dernierExport,
   })  : matieres = matieres ?? [],
         chapitres = chapitres ?? [],
+        notions = notions ?? [],
         questions = questions ?? [],
         _essais = essais ?? [],
-        notesReelles = notesReelles ?? [];
+        controles = controles ?? [];
 
   /// Le journal, en lecture seule.
   List<Essai> get essais => List.unmodifiable(_essais);
 
+  bool get estVide => matieres.isEmpty;
+
   // ---------- Matières ----------
 
-  Matiere ajouterMatiere(String nom, {double objectif = 14}) {
-    final m = Matiere(id: nouvelId(), nom: nom.trim(), objectif: objectif);
+  Matiere ajouterMatiere(String nom, {double objectif = 14, double coefficient = 1}) {
+    final m = Matiere(id: nouvelId(), nom: nom.trim(), objectif: objectif, coefficient: coefficient);
     matieres.add(m);
     return m;
   }
 
-  /// Supprime une matière avec ses chapitres, questions, essais et notes.
+  /// Supprime une matière avec ses chapitres, notions, questions, essais et contrôles.
   void supprimerMatiere(String id) {
     for (final c in chapitresDe(id).toList()) {
       supprimerChapitre(c.id);
     }
+    controles.removeWhere((c) => c.matiereId == id);
     matieres.removeWhere((m) => m.id == id);
   }
 
@@ -63,17 +74,48 @@ class Donnees {
   /// où des essais disparaissent, et l'appli demande confirmation avant.
   void supprimerChapitre(String id) {
     chapitres.removeWhere((c) => c.id == id);
+    notions.removeWhere((n) => n.chapitreId == id);
     questions.removeWhere((q) => q.chapitreId == id);
     _essais.removeWhere((e) => e.chapitreId == id);
-    notesReelles.removeWhere((n) => n.chapitreId == id);
+    for (final c in controles) {
+      c.chapitreIds.remove(id);
+    }
+  }
+
+  // ---------- Notions ----------
+
+  Notion ajouterNotion(String chapitreId, String titre, {TypeNotion? type}) {
+    final n = Notion(id: nouvelId(), chapitreId: chapitreId, titre: titre.trim(), type: type);
+    notions.add(n);
+    return n;
+  }
+
+  List<Notion> notionsDe(String chapitreId) =>
+      notions.where((n) => n.chapitreId == chapitreId).toList();
+
+  Notion? notion(String id) => _trouver(notions, (n) => n.id == id);
+
+  /// Notion du chapitre qui porte ce titre (sans tenir compte des majuscules).
+  Notion? notionParTitre(String chapitreId, String titre) {
+    final t = titre.trim().toLowerCase();
+    return _trouver(notions, (n) => n.chapitreId == chapitreId && n.titre.toLowerCase() == t);
+  }
+
+  /// Supprime la notion ; ses questions restent, sans notion.
+  void supprimerNotion(String id) {
+    for (final q in questions.where((q) => q.notionId == id)) {
+      q.notionId = null;
+    }
+    notions.removeWhere((n) => n.id == id);
   }
 
   // ---------- Questions ----------
 
-  Question ajouterQuestion(String chapitreId, String enonce, String reponse) {
+  Question ajouterQuestion(String chapitreId, String enonce, String reponse, {String? notionId}) {
     final q = Question(
       id: nouvelId(),
       chapitreId: chapitreId,
+      notionId: notionId,
       enonce: enonce.trim(),
       reponse: reponse.trim(),
     );
@@ -81,44 +123,90 @@ class Donnees {
     return q;
   }
 
+  Question? question(String id) => _trouver(questions, (q) => q.id == id);
+
   /// Questions actives d'un chapitre (sans les retirées).
   List<Question> questionsDe(String chapitreId) =>
       questions.where((q) => q.chapitreId == chapitreId && !q.retiree).toList();
+
+  /// Questions actives d'une notion.
+  List<Question> questionsDeNotion(String notionId) =>
+      questions.where((q) => q.notionId == notionId && !q.retiree).toList();
 
   /// Si la question a déjà servi dans un test, on la retire au lieu de
   /// l'effacer, pour garder un journal juste.
   void supprimerQuestion(String id) {
     final dejaTestee = _essais.any((e) => e.questionId == id);
     if (dejaTestee) {
-      final q = _trouver(questions, (q) => q.id == id);
-      q?.retiree = true;
+      question(id)?.retiree = true;
     } else {
       questions.removeWhere((q) => q.id == id);
     }
   }
 
-  // ---------- Journal et notes ----------
+  /// Ajoute ce qui a été lu par [lireFiche] dans un chapitre.
+  /// Un titre qui existe déjà comme notion la réutilise.
+  ({int notionsCreees, int questionsAjoutees}) importerFiche(String chapitreId, FicheLue fiche) {
+    var nNotions = 0;
+    var nQuestions = 0;
+    final parTitre = <String, String>{};
+    for (final titre in fiche.notions) {
+      var n = notionParTitre(chapitreId, titre);
+      if (n == null) {
+        n = ajouterNotion(chapitreId, titre);
+        nNotions++;
+      }
+      parTitre[titre] = n.id;
+    }
+    for (final q in fiche.questions) {
+      ajouterQuestion(chapitreId, q.enonce, q.reponse,
+          notionId: q.notion == null ? null : parTitre[q.notion]);
+      nQuestions++;
+    }
+    return (notionsCreees: nNotions, questionsAjoutees: nQuestions);
+  }
+
+  // ---------- Journal ----------
 
   void ajouterEssais(Iterable<Essai> nouveaux) => _essais.addAll(nouveaux);
 
-  NoteReelle ajouterNoteReelle(String chapitreId, double note, {double sur = 20, DateTime? date}) {
+  // ---------- Contrôles ----------
+
+  Controle ajouterControle(String matiereId, DateTime date, List<String> chapitreIds) {
+    final c = Controle(id: nouvelId(), matiereId: matiereId, chapitreIds: [...chapitreIds], date: date);
+    controles.add(c);
+    return c;
+  }
+
+  void noterControle(String controleId, double note, {double sur = 20}) {
     if (sur <= 0 || note < 0 || note > sur) {
       throw ArgumentError('Note impossible : $note / $sur');
     }
-    final n = NoteReelle(
-      id: nouvelId(),
-      chapitreId: chapitreId,
-      note: note,
-      sur: sur,
-      date: date ?? DateTime.now(),
-    );
-    notesReelles.add(n);
-    return n;
+    final c = _trouver(controles, (c) => c.id == controleId);
+    if (c == null) throw ArgumentError('Contrôle inconnu');
+    c.note = note;
+    c.sur = sur;
   }
 
-  List<NoteReelle> notesReellesDe(String chapitreId) =>
-      notesReelles.where((n) => n.chapitreId == chapitreId).toList()
+  void supprimerControle(String id) => controles.removeWhere((c) => c.id == id);
+
+  /// Contrôles d'une matière, du plus proche au plus lointain.
+  List<Controle> controlesDe(String matiereId) =>
+      controles.where((c) => c.matiereId == matiereId).toList()
         ..sort((a, b) => a.date.compareTo(b.date));
+
+  List<Controle> controlesDuChapitre(String chapitreId) =>
+      controles.where((c) => c.chapitreIds.contains(chapitreId)).toList()
+        ..sort((a, b) => a.date.compareTo(b.date));
+
+  /// Prochain contrôle d'une matière à partir d'aujourd'hui (ou null).
+  Controle? prochainControle(String matiereId, {DateTime? maintenant}) {
+    final jour = _jour(maintenant ?? DateTime.now());
+    for (final c in controlesDe(matiereId)) {
+      if (!_jour(c.date).isBefore(jour)) return c;
+    }
+    return null;
+  }
 
   // ---------- Fichier ----------
 
@@ -126,11 +214,13 @@ class Donnees {
         'format': 'appli-revision',
         'version': versionFormat,
         'exporteLe': DateTime.now().toIso8601String(),
+        if (dernierExport != null) 'dernierExport': dernierExport!.toIso8601String(),
         'matieres': matieres.map((m) => m.versJson()).toList(),
         'chapitres': chapitres.map((c) => c.versJson()).toList(),
+        'notions': notions.map((n) => n.versJson()).toList(),
         'questions': questions.map((q) => q.versJson()).toList(),
         'essais': _essais.map((e) => e.versJson()).toList(),
-        'notesReelles': notesReelles.map((n) => n.versJson()).toList(),
+        'controles': controles.map((c) => c.versJson()).toList(),
       };
 
   String versTexte() => const JsonEncoder.withIndent(' ').convert(versJson());
@@ -141,16 +231,37 @@ class Donnees {
     }
     final version = j['version'] as int? ?? 0;
     if (version > versionFormat) {
-      throw const FormatException('Sauvegarde faite par une version plus récente de l\'appli.');
+      throw const FormatException("Sauvegarde faite par une version plus récente de l'appli.");
     }
     List<T> liste<T>(String cle, T Function(Map<String, dynamic>) f) =>
         ((j[cle] as List?) ?? []).map((e) => f(e as Map<String, dynamic>)).toList();
+    final chapitres = liste('chapitres', Chapitre.depuisJson);
+    final controles = liste('controles', Controle.depuisJson);
+
+    // Version 1 : les vraies notes étaient rangées par chapitre.
+    for (final n in (j['notesReelles'] as List?) ?? const []) {
+      final m = n as Map<String, dynamic>;
+      final ch = _trouver(chapitres, (c) => c.id == m['chapitreId']);
+      if (ch == null) continue;
+      controles.add(Controle(
+        id: m['id'] as String,
+        matiereId: ch.matiereId,
+        chapitreIds: [ch.id],
+        date: DateTime.parse(m['date'] as String),
+        note: (m['note'] as num).toDouble(),
+        sur: (m['sur'] as num).toDouble(),
+      ));
+    }
+
     return Donnees(
       matieres: liste('matieres', Matiere.depuisJson),
-      chapitres: liste('chapitres', Chapitre.depuisJson),
+      chapitres: chapitres,
+      notions: liste('notions', Notion.depuisJson),
       questions: liste('questions', Question.depuisJson),
       essais: liste('essais', Essai.depuisJson),
-      notesReelles: liste('notesReelles', NoteReelle.depuisJson),
+      controles: controles,
+      dernierExport:
+          j['dernierExport'] == null ? null : DateTime.parse(j['dernierExport'] as String),
     );
   }
 
@@ -168,6 +279,8 @@ class Donnees {
   }
 }
 
+DateTime _jour(DateTime d) => DateTime(d.year, d.month, d.day);
+
 T? _trouver<T>(Iterable<T> liste, bool Function(T) test) {
   for (final x in liste) {
     if (test(x)) return x;
@@ -175,29 +288,59 @@ T? _trouver<T>(Iterable<T> liste, bool Function(T) test) {
   return null;
 }
 
-/// Lit des questions collées d'un coup.
-/// Une question par ligne, la réponse après « | ».
-/// Exemple : `Date du schisme ? | 1054`
-/// Les lignes vides sont ignorées ; une ligne sans « | » est signalée.
-({List<(String, String)> questions, List<int> lignesSansReponse}) lireQuestionsCollees(String texte) {
-  final questions = <(String, String)>[];
-  final erreurs = <int>[];
+/// Résultat de [lireFiche].
+class FicheLue {
+  /// Titres de notions, dans l'ordre de la fiche.
+  final List<String> notions;
+  final List<({String? notion, String enonce, String reponse})> questions;
+
+  /// Numéros des lignes de texte qui ne sont ni un titre ni une question.
+  final List<int> lignesIgnorees;
+
+  const FicheLue(this.notions, this.questions, this.lignesIgnorees);
+}
+
+/// Lit une fiche de chapitre ou une liste de questions collée d'un coup.
+///
+/// - Une ligne qui commence par `#` est un **titre** : elle devient une notion.
+///   Les questions qui suivent sont rangées dans cette notion.
+/// - Une ligne `question | réponse` est une **question**.
+/// - Les autres lignes (texte du cours, puces…) sont ignorées et comptées.
+///
+/// Exemple :
+/// ```
+/// # Les croisades
+/// Qui lance l'appel en 1095 ? | Le pape Urbain II, au concile de Clermont
+/// # La Reconquista
+/// Jusqu'à quand dure-t-elle ? | 1492
+/// ```
+FicheLue lireFiche(String texte) {
+  final notions = <String>[];
+  final questions = <({String? notion, String enonce, String reponse})>[];
+  final ignorees = <int>[];
+  String? notionActuelle;
   final lignes = texte.split(RegExp(r'\r?\n'));
   for (var i = 0; i < lignes.length; i++) {
     final ligne = lignes[i].trim();
     if (ligne.isEmpty) continue;
-    final pos = ligne.indexOf('|');
-    if (pos <= 0 || pos == ligne.length - 1) {
-      erreurs.add(i + 1);
+    if (ligne.startsWith('#')) {
+      final titre = ligne.replaceFirst(RegExp(r'^#+'), '').trim();
+      if (titre.isEmpty) {
+        ignorees.add(i + 1);
+        continue;
+      }
+      if (!notions.contains(titre)) notions.add(titre);
+      notionActuelle = titre;
       continue;
     }
-    final q = ligne.substring(0, pos).trim();
-    final r = ligne.substring(pos + 1).trim();
+    final pos = ligne.indexOf('|');
+    final q = pos > 0 ? ligne.substring(0, pos).trim() : '';
+    final r = pos > 0 ? ligne.substring(pos + 1).trim() : '';
     if (q.isEmpty || r.isEmpty) {
-      erreurs.add(i + 1);
+      ignorees.add(i + 1);
     } else {
-      questions.add((q, r));
+      questions.add((notion: notionActuelle, enonce: q, reponse: r));
     }
   }
-  return (questions: questions, lignesSansReponse: erreurs);
+  return FicheLue(notions, questions, ignorees);
 }

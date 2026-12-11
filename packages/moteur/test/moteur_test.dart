@@ -100,7 +100,8 @@ void main() {
         s.repondre(Resultat.moitie);
       }
       d.ajouterEssais(s.essais);
-      d.ajouterNoteReelle(chap.id, 14, sur: 20);
+      final ctrl = d.ajouterControle(d.matieres.single.id, DateTime(2026, 12, 15), [chap.id]);
+      d.noterControle(ctrl.id, 14, sur: 20);
 
       final copie = Donnees.depuisTexte(d.versTexte());
       expect(copie.matieres.single.nom, 'Histoire');
@@ -108,7 +109,7 @@ void main() {
       expect(copie.questionsDe(chap.id).length, 4);
       expect(copie.essais.length, 4);
       expect(copie.derniereNote(chap.id), 10);
-      expect(copie.notesReellesDe(chap.id).single.sur20, 14);
+      expect(copie.controlesDuChapitre(chap.id).single.sur20, 14);
     });
 
     test('refuse un fichier qui n\'est pas une sauvegarde', () {
@@ -144,13 +145,104 @@ void main() {
     });
 
     test('note réelle impossible refusée', () {
-      expect(() => d.ajouterNoteReelle(chap.id, 25), throwsArgumentError);
+      final c = d.ajouterControle(d.matieres.single.id, DateTime(2026, 12, 15), [chap.id]);
+      expect(() => d.noterControle(c.id, 25), throwsArgumentError);
     });
 
-    test('questions collées : une par ligne, réponse après |', () {
-      final r = lireQuestionsCollees('Date du schisme ? | 1054\n\nSans réponse\nTolède ? | 1085 ');
-      expect(r.questions, [('Date du schisme ?', '1054'), ('Tolède ?', '1085')]);
-      expect(r.lignesSansReponse, [3]);
+    test('prochain contrôle : le plus proche à partir d\'aujourd\'hui', () {
+      final m = d.matieres.single.id;
+      d.ajouterControle(m, DateTime(2026, 12, 20), [chap.id]);
+      d.ajouterControle(m, DateTime(2026, 12, 1), [chap.id]);
+      d.ajouterControle(m, DateTime(2026, 12, 12), [chap.id]);
+      expect(d.prochainControle(m, maintenant: DateTime(2026, 12, 12, 18))!.date, DateTime(2026, 12, 12));
+      expect(d.prochainControle(m, maintenant: DateTime(2026, 12, 21)), isNull);
+    });
+
+    test('ancienne sauvegarde (version 1) : les vraies notes deviennent des contrôles', () {
+      final v1 = '{"format":"appli-revision","version":1,'
+          '"matieres":[{"id":"m","nom":"SVT","objectif":14}],'
+          '"chapitres":[{"id":"c","matiereId":"m","titre":"Cellules"}],'
+          '"questions":[],"essais":[],'
+          '"notesReelles":[{"id":"n","chapitreId":"c","note":12,"sur":20,"date":"2026-12-10T10:00:00"}]}';
+      final lu = Donnees.depuisTexte(v1);
+      expect(lu.matieres.single.limiteRouge, 10);
+      expect(lu.matieres.single.coefficient, 1);
+      final c = lu.controlesDe('m').single;
+      expect(c.chapitreIds, ['c']);
+      expect(c.note, 12);
+    });
+  });
+
+  group('Notions', () {
+    test('lire une fiche : titres = notions, lignes « q | r » = questions', () {
+      final f = lireFiche('''
+# Les croisades
+Qui lance l'appel en 1095 ? | Le pape Urbain II, au concile de Clermont
+- une puce de cours, ignorée
+## La Reconquista
+Jusqu'à quand dure-t-elle ? | 1492
+Tolède reprise en ? | 1085
+#
+''');
+      expect(f.notions, ['Les croisades', 'La Reconquista']);
+      expect(f.questions.length, 3);
+      expect(f.questions[0].notion, 'Les croisades');
+      expect(f.questions[2].notion, 'La Reconquista');
+      expect(f.lignesIgnorees, [3, 7]); // la 1re ligne vide après les guillemets ne compte pas
+    });
+
+    test('importer une fiche range les questions et réutilise une notion existante', () {
+      final ch = d.ajouterChapitre(d.matieres.single.id, 'Autre');
+      final existante = d.ajouterNotion(ch.id, 'Les croisades');
+      final r = d.importerFiche(ch.id, lireFiche('# les croisades\nA ? | a\n# Venise\nB ? | b\nC ? | c'));
+      expect(r.notionsCreees, 1);
+      expect(r.questionsAjoutees, 3);
+      expect(d.questionsDeNotion(existante.id).single.enonce, 'A ?');
+      final venise = d.notionParTitre(ch.id, 'Venise')!;
+      expect(d.questionsDeNotion(venise.id).length, 2);
+    });
+
+    test('note par notion : chaque notion pèse autant', () {
+      final ch = d.ajouterChapitre(d.matieres.single.id, 'Test notions');
+      final a = d.ajouterNotion(ch.id, 'A');
+      final b = d.ajouterNotion(ch.id, 'B', type: TypeNotion.definition);
+      // 3 questions pour A (toutes justes), 1 pour B (fausse).
+      for (var i = 0; i < 3; i++) {
+        d.ajouterQuestion(ch.id, 'a$i', 'r', notionId: a.id);
+      }
+      d.ajouterQuestion(ch.id, 'b', 'r', notionId: b.id);
+      final s = SeanceDeTest(chapitreId: ch.id, questions: d.questionsDe(ch.id));
+      while (!s.passageFini) {
+        s.repondre(s.questionActuelle.notionId == a.id ? Resultat.juste : Resultat.faux);
+      }
+      // Par question : 15/20. Par notion : (20 + 0) / 2 = 10/20.
+      expect(s.notePremierPassage, 10);
+      expect(s.notesDesNotions[b.id], 0);
+      d.ajouterEssais(s.essais);
+      expect(d.derniereNote(ch.id), 10);
+      expect(d.couleurNotion(a.id), Couleur.vert);
+      expect(d.couleurNotion(b.id), Couleur.rouge);
+      expect(d.seancesDe(ch.id).single.notionsRatees, [b.id]);
+      // Sauvegarde : le type de notion est gardé.
+      expect(Donnees.depuisTexte(d.versTexte()).notion(b.id)!.type, TypeNotion.definition);
+    });
+
+    test('une notion jamais testée est grise', () {
+      final n = d.ajouterNotion(chap.id, 'Neuve');
+      expect(d.couleurNotion(n.id), Couleur.gris);
+    });
+
+    test('supprimer une notion garde ses questions, sans notion', () {
+      final n = d.ajouterNotion(chap.id, 'X');
+      final q = d.ajouterQuestion(chap.id, 'q', 'r', notionId: n.id);
+      d.supprimerNotion(n.id);
+      expect(d.question(q.id)!.notionId, isNull);
+      expect(d.notionsDe(chap.id), isEmpty);
+    });
+
+    test('limite du rouge réglable', () {
+      expect(couleurPour(11, 15, limiteRouge: 12), Couleur.rouge);
+      expect(couleurPour(12, 15, limiteRouge: 12), Couleur.orange);
     });
   });
 }

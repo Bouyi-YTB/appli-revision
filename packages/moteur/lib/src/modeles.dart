@@ -17,14 +17,35 @@ class Matiere {
   /// Objectif dans la matière, sur 20. Sert aux couleurs.
   double objectif;
 
-  Matiere({required this.id, required this.nom, this.objectif = 14});
+  /// Coefficient de la matière (servira à la priorité, étape 5).
+  double coefficient;
 
-  Map<String, dynamic> versJson() => {'id': id, 'nom': nom, 'objectif': objectif};
+  /// Sous cette note, c'est rouge. 10/20 par défaut (décision du 10 déc.),
+  /// réglable.
+  double limiteRouge;
+
+  Matiere({
+    required this.id,
+    required this.nom,
+    this.objectif = 14,
+    this.coefficient = 1,
+    this.limiteRouge = 10,
+  });
+
+  Map<String, dynamic> versJson() => {
+        'id': id,
+        'nom': nom,
+        'objectif': objectif,
+        'coefficient': coefficient,
+        'limiteRouge': limiteRouge,
+      };
 
   factory Matiere.depuisJson(Map<String, dynamic> j) => Matiere(
         id: j['id'] as String,
         nom: j['nom'] as String,
         objectif: (j['objectif'] as num).toDouble(),
+        coefficient: (j['coefficient'] as num?)?.toDouble() ?? 1,
+        limiteRouge: (j['limiteRouge'] as num?)?.toDouble() ?? 10,
       );
 }
 
@@ -33,29 +54,60 @@ class Chapitre {
   final String matiereId;
   String titre;
 
-  /// Date du contrôle, si on la connaît.
-  DateTime? dateControle;
+  Chapitre({required this.id, required this.matiereId, required this.titre});
 
-  Chapitre({required this.id, required this.matiereId, required this.titre, this.dateControle});
-
-  Map<String, dynamic> versJson() => {
-        'id': id,
-        'matiereId': matiereId,
-        'titre': titre,
-        if (dateControle != null) 'dateControle': dateControle!.toIso8601String(),
-      };
+  Map<String, dynamic> versJson() => {'id': id, 'matiereId': matiereId, 'titre': titre};
 
   factory Chapitre.depuisJson(Map<String, dynamic> j) => Chapitre(
         id: j['id'] as String,
         matiereId: j['matiereId'] as String,
         titre: j['titre'] as String,
-        dateControle: j['dateControle'] == null ? null : DateTime.parse(j['dateControle'] as String),
+      );
+}
+
+/// Genre de chose à apprendre dans une notion (fiche 1.9 de l'inventaire,
+/// v1 avec 4 types). Servira à proposer la bonne méthode (étape 6).
+enum TypeNotion {
+  vocabulaire('Vocabulaire'),
+  definition('Définition'),
+  formule('Formule'),
+  raisonnement('Raisonnement');
+
+  final String libelle;
+  const TypeNotion(this.libelle);
+}
+
+/// Une notion du chapitre : en général un titre de la fiche de chapitre.
+/// Chaque question peut être rattachée à une notion.
+class Notion {
+  final String id;
+  final String chapitreId;
+  String titre;
+  TypeNotion? type;
+
+  Notion({required this.id, required this.chapitreId, required this.titre, this.type});
+
+  Map<String, dynamic> versJson() => {
+        'id': id,
+        'chapitreId': chapitreId,
+        'titre': titre,
+        if (type != null) 'type': type!.name,
+      };
+
+  factory Notion.depuisJson(Map<String, dynamic> j) => Notion(
+        id: j['id'] as String,
+        chapitreId: j['chapitreId'] as String,
+        titre: j['titre'] as String,
+        type: j['type'] == null ? null : TypeNotion.values.byName(j['type'] as String),
       );
 }
 
 class Question {
   final String id;
   final String chapitreId;
+
+  /// Notion de la question (null = pas encore rangée).
+  String? notionId;
   String enonce;
   String reponse;
 
@@ -66,6 +118,7 @@ class Question {
   Question({
     required this.id,
     required this.chapitreId,
+    this.notionId,
     required this.enonce,
     required this.reponse,
     this.retiree = false,
@@ -74,6 +127,7 @@ class Question {
   Map<String, dynamic> versJson() => {
         'id': id,
         'chapitreId': chapitreId,
+        if (notionId != null) 'notionId': notionId,
         'enonce': enonce,
         'reponse': reponse,
         if (retiree) 'retiree': true,
@@ -82,6 +136,7 @@ class Question {
   factory Question.depuisJson(Map<String, dynamic> j) => Question(
         id: j['id'] as String,
         chapitreId: j['chapitreId'] as String,
+        notionId: j['notionId'] as String?,
         enonce: j['enonce'] as String,
         reponse: j['reponse'] as String,
         retiree: j['retiree'] as bool? ?? false,
@@ -111,6 +166,9 @@ class Essai {
   final Resultat resultat;
   final DateTime date;
 
+  /// Temps entre l'affichage de la question et la demande de correction.
+  final int? dureeMs;
+
   const Essai({
     required this.id,
     required this.questionId,
@@ -119,6 +177,7 @@ class Essai {
     required this.passage,
     required this.resultat,
     required this.date,
+    this.dureeMs,
   });
 
   Map<String, dynamic> versJson() => {
@@ -129,6 +188,7 @@ class Essai {
         'passage': passage,
         'resultat': resultat.name,
         'date': date.toIso8601String(),
+        if (dureeMs != null) 'dureeMs': dureeMs,
       };
 
   factory Essai.depuisJson(Map<String, dynamic> j) => Essai(
@@ -139,41 +199,47 @@ class Essai {
         passage: j['passage'] as int,
         resultat: Resultat.values.byName(j['resultat'] as String),
         date: DateTime.parse(j['date'] as String),
+        dureeMs: j['dureeMs'] as int?,
       );
 }
 
-/// La vraie note du contrôle, saisie après coup.
-/// Sert plus tard à vérifier si les couleurs prédisent bien.
-class NoteReelle {
+/// Un vrai contrôle : prévu avec sa date et ses chapitres,
+/// puis la vraie note saisie après coup.
+/// Sert plus tard à vérifier si les couleurs prédisent bien les notes.
+class Controle {
   final String id;
-  final String chapitreId;
-  final double note;
-  final double sur;
-  final DateTime date;
+  final String matiereId;
+  List<String> chapitreIds;
+  DateTime date;
+  double? note;
+  double sur;
 
-  const NoteReelle({
+  Controle({
     required this.id,
-    required this.chapitreId,
-    required this.note,
-    required this.sur,
+    required this.matiereId,
+    required this.chapitreIds,
     required this.date,
+    this.note,
+    this.sur = 20,
   });
 
-  double get sur20 => note / sur * 20;
+  double? get sur20 => note == null ? null : note! / sur * 20;
 
   Map<String, dynamic> versJson() => {
         'id': id,
-        'chapitreId': chapitreId,
-        'note': note,
-        'sur': sur,
+        'matiereId': matiereId,
+        'chapitreIds': chapitreIds,
         'date': date.toIso8601String(),
+        if (note != null) 'note': note,
+        'sur': sur,
       };
 
-  factory NoteReelle.depuisJson(Map<String, dynamic> j) => NoteReelle(
+  factory Controle.depuisJson(Map<String, dynamic> j) => Controle(
         id: j['id'] as String,
-        chapitreId: j['chapitreId'] as String,
-        note: (j['note'] as num).toDouble(),
-        sur: (j['sur'] as num).toDouble(),
+        matiereId: j['matiereId'] as String,
+        chapitreIds: [for (final c in j['chapitreIds'] as List) c as String],
         date: DateTime.parse(j['date'] as String),
+        note: (j['note'] as num?)?.toDouble(),
+        sur: (j['sur'] as num?)?.toDouble() ?? 20,
       );
 }

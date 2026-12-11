@@ -64,4 +64,21 @@ void main() {
     expect(st.donnees.essais.length, 3);
     expect(find.textContaining('Dernier test : 10/20'), findsOneWidget);
   });
+
+  testWidgets('coller une fiche crée les notions et range les questions', (tester) async {
+    final st = StockageMemoire();
+    final m = st.donnees.ajouterMatiere('Histoire', objectif: 15);
+    final c = st.donnees.ajouterChapitre(m.id, 'Méditerranée');
+    await tester.pumpWidget(MaterialApp(home: EcranChapitre(stockage: st, chapitreId: c.id)));
+    await tester.tap(find.text('Coller'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField),
+        '# Les croisades\nAppel de 1095 ? | Urbain II\n# La Reconquista\nFin ? | 1492\nTolède ? | 1085');
+    await tester.tap(find.text('Ajouter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Les croisades'), findsOneWidget);
+    expect(find.text('La Reconquista'), findsOneWidget);
+    expect(find.textContaining('Type non choisi · jamais testé · 2 question(s)'), findsOneWidget);
+    expect(st.donnees.notionsDe(c.id).length, 2);
+  });
 }

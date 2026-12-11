@@ -8,11 +8,14 @@ class ResumeSeance {
   final DateTime date;
   final int nombreQuestions;
 
-  /// Note du premier passage, sur 20.
+  /// Note du premier passage, sur 20, calculée par notion.
   final double note;
 
   /// Nombre de reprises faites après le premier passage.
   final int reprises;
+
+  /// Notions sous la limite du rouge à ce test.
+  final List<String> notionsRatees;
 
   const ResumeSeance({
     required this.seanceId,
@@ -20,25 +23,40 @@ class ResumeSeance {
     required this.nombreQuestions,
     required this.note,
     required this.reprises,
+    required this.notionsRatees,
   });
 }
 
-/// Couleur d'un chapitre, d'après la note du dernier test.
+/// Couleur d'un chapitre ou d'une notion, d'après le dernier test.
 /// Décision de l'élève (10 déc. 2026) : vert si l'objectif est atteint,
-/// orange entre 10/20 et l'objectif, rouge sous 10/20, gris si jamais testé.
+/// orange entre la limite du rouge (10/20 par défaut) et l'objectif,
+/// rouge en dessous, gris si jamais testé.
 /// La baisse quand un test est dû viendra à l'étape 3 (calendrier).
 enum Couleur { gris, rouge, orange, vert }
 
-Couleur couleurPour(double? note, double objectif) {
+Couleur couleurPour(double? note, double objectif, {double limiteRouge = 10}) {
   if (note == null) return Couleur.gris;
   if (note >= objectif) return Couleur.vert;
-  if (note >= 10) return Couleur.orange;
+  if (note >= limiteRouge) return Couleur.orange;
   return Couleur.rouge;
 }
 
 extension Bilan on Donnees {
+  String? _notionDe(String questionId) => question(questionId)?.notionId;
+
+  Matiere? _matiereDuChapitre(String chapitreId) {
+    final c = chapitre(chapitreId);
+    return c == null ? null : matiere(c.matiereId);
+  }
+
+  Couleur _couleur(String chapitreId, double? note) {
+    final m = _matiereDuChapitre(chapitreId);
+    return couleurPour(note, m?.objectif ?? 10, limiteRouge: m?.limiteRouge ?? 10);
+  }
+
   /// Séances d'un chapitre, de la plus ancienne à la plus récente.
   List<ResumeSeance> seancesDe(String chapitreId) {
+    final limite = _matiereDuChapitre(chapitreId)?.limiteRouge ?? 10;
     final parSeance = <String, List<Essai>>{};
     for (final e in essais.where((e) => e.chapitreId == chapitreId)) {
       parSeance.putIfAbsent(e.seanceId, () => []).add(e);
@@ -49,12 +67,17 @@ extension Bilan on Donnees {
       if (premiers.isEmpty) return;
       premiers.sort((a, b) => a.date.compareTo(b.date));
       final maxPassage = liste.map((e) => e.passage).reduce((a, b) => a > b ? a : b);
+      final parNotion = notesParNotion(premiers, _notionDe);
       resumes.add(ResumeSeance(
         seanceId: id,
         date: premiers.first.date,
         nombreQuestions: premiers.length,
-        note: noteSur20(premiers),
+        note: noteParNotion(premiers, _notionDe),
         reprises: maxPassage - 1,
+        notionsRatees: [
+          for (final e in parNotion.entries)
+            if (e.key != null && e.value < limite) e.key!,
+        ],
       ));
     });
     resumes.sort((a, b) => a.date.compareTo(b.date));
@@ -67,10 +90,24 @@ extension Bilan on Donnees {
     return s.isEmpty ? null : s.last.note;
   }
 
-  Couleur couleurChapitre(String chapitreId) {
-    final c = chapitre(chapitreId);
-    if (c == null) return Couleur.gris;
-    final m = matiere(c.matiereId);
-    return couleurPour(derniereNote(chapitreId), m?.objectif ?? 10);
+  Couleur couleurChapitre(String chapitreId) => _couleur(chapitreId, derniereNote(chapitreId));
+
+  /// Note de la notion au premier passage du dernier test qui l'a interrogée.
+  double? derniereNoteNotion(String notionId) {
+    final n = notion(notionId);
+    if (n == null) return null;
+    final ids = questions.where((q) => q.notionId == notionId).map((q) => q.id).toSet();
+    final premiers =
+        essais.where((e) => e.passage == 1 && ids.contains(e.questionId)).toList();
+    if (premiers.isEmpty) return null;
+    premiers.sort((a, b) => a.date.compareTo(b.date));
+    final derniereSeance = premiers.last.seanceId;
+    return noteSur20(premiers.where((e) => e.seanceId == derniereSeance));
+  }
+
+  Couleur couleurNotion(String notionId) {
+    final n = notion(notionId);
+    if (n == null) return Couleur.gris;
+    return _couleur(n.chapitreId, derniereNoteNotion(notionId));
   }
 }
