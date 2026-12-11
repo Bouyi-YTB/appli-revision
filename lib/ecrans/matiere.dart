@@ -59,7 +59,13 @@ class EcranMatiere extends StatelessWidget {
     final r = await demanderTextes(context,
         titre: 'Nouveau chapitre', libelles: ['Titre (ex. La Méditerranée médiévale)']);
     if (r == null || r[0].isEmpty) return;
-    await stockage.changer((d) => d.ajouterChapitre(matiereId, r[0]));
+    late Chapitre c;
+    await stockage.changer((d) => c = d.ajouterChapitre(matiereId, r[0]));
+    // On ouvre tout de suite le chapitre, pour coller sa fiche.
+    if (context.mounted) {
+      await Navigator.push(context,
+          MaterialPageRoute(builder: (_) => EcranChapitre(stockage: stockage, chapitreId: c.id)));
+    }
   }
 
   Future<void> _controle(BuildContext context, {Controle? existant}) async {
@@ -196,7 +202,10 @@ class EcranMatiere extends StatelessWidget {
                         if (v == 'modifier') {
                           await _controle(context, existant: c);
                         } else if (v == 'supprimer' &&
-                            await confirmer(context, 'Supprimer ce contrôle ?', texteDate(c.date))) {
+                            await confirmer(
+                                context,
+                                'Supprimer ce contrôle ?',
+                                '${texteDate(c.date)}${c.note == null ? '' : ' : ta note ${texteNombre(c.note!)}/${texteNombre(c.sur)} sera effacée.'}')) {
                           await stockage.changer((d) => d.supprimerControle(c.id));
                         }
                       },

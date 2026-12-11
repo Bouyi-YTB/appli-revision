@@ -17,8 +17,8 @@ class SeanceDeTest {
   final DateTime debut;
   final List<Essai> essais = [];
 
-  /// Toutes les questions de la séance, pour retrouver leur notion.
-  final Map<String, Question> _questions;
+  /// Nombre de questions du premier passage.
+  final int prevues;
 
   List<Question> _aPoser;
   int _index = 0;
@@ -34,7 +34,7 @@ class SeanceDeTest {
   })  : id = id ?? nouvelId(),
         debut = debut ?? DateTime.now(),
         _alea = alea ?? Random(),
-        _questions = {for (final q in questions) q.id: q},
+        prevues = questions.length,
         _aPoser = [] {
     if (questions.isEmpty) {
       throw ArgumentError('Il faut au moins une question pour un test.');
@@ -71,6 +71,8 @@ class SeanceDeTest {
       resultat: r,
       date: date ?? DateTime.now(),
       dureeMs: duree?.inMilliseconds,
+      notionId: q.notionId,
+      prevues: _passage == 1 ? prevues : null,
     ));
     _index++;
   }
@@ -97,19 +99,16 @@ class SeanceDeTest {
     _passage++;
   }
 
-  String? _notionDe(String questionId) => _questions[questionId]?.notionId;
-
   /// Note du premier passage, sur 20 (null tant qu'il n'est pas fini).
   /// Calculée par notion : chaque notion pèse autant, quel que soit
   /// son nombre de questions.
   double? get notePremierPassage {
     if (_passage == 1 && !passageFini) return null;
-    return noteParNotion(essais.where((e) => e.passage == 1), _notionDe);
+    return noteParNotion(essais.where((e) => e.passage == 1));
   }
 
   /// Note par notion au premier passage (clé null = questions sans notion).
-  Map<String?, double> get notesDesNotions =>
-      notesParNotion(essais.where((e) => e.passage == 1), _notionDe);
+  Map<String?, double> get notesDesNotions => notesParNotion(essais.where((e) => e.passage == 1));
 }
 
 /// Note sur 20 d'une liste d'essais : juste = 1, à moitié = 0,5, faux = 0.
@@ -121,24 +120,21 @@ double noteSur20(Iterable<Essai> essais) {
 }
 
 /// Note sur 20 de chaque notion (clé null = questions sans notion, regroupées).
-Map<String?, double> notesParNotion(Iterable<Essai> essais, String? Function(String questionId) notionDe) {
+/// La notion vient de l'essai lui-même (figée au moment de la réponse).
+Map<String?, double> notesParNotion(Iterable<Essai> essais) {
   final groupes = <String?, List<Essai>>{};
   for (final e in essais) {
-    groupes.putIfAbsent(notionDe(e.questionId), () => []).add(e);
+    groupes.putIfAbsent(e.notionId, () => []).add(e);
   }
   return {for (final g in groupes.entries) g.key: noteSur20(g.value)};
 }
 
-/// Note sur 20 calculée par notion (décision « note par notion réussie » du
-/// compromis A de phase2_coeur) : moyenne des notes des notions.
-/// Une question sans notion compte comme sa propre notion.
-double noteParNotion(Iterable<Essai> essais, String? Function(String questionId) notionDe) {
-  final groupes = <String, List<Essai>>{};
-  for (final e in essais) {
-    final cle = notionDe(e.questionId) ?? 'question:${e.questionId}';
-    groupes.putIfAbsent(cle, () => []).add(e);
-  }
-  if (groupes.isEmpty) return 0;
-  final total = groupes.values.fold<double>(0, (s, g) => s + noteSur20(g));
-  return total / groupes.length;
+/// Note sur 20 calculée par notion (compromis A de phase2_coeur :
+/// « note calculée par notion réussie plutôt que par question ») :
+/// moyenne des notes des notions. Les questions sans notion forment
+/// ensemble un seul groupe. Sans aucune notion, c'est la note par question.
+double noteParNotion(Iterable<Essai> essais) {
+  final notes = notesParNotion(essais);
+  if (notes.isEmpty) return 0;
+  return notes.values.fold<double>(0, (s, n) => s + n) / notes.length;
 }

@@ -42,8 +42,8 @@ class EcranAccueil extends StatelessWidget {
         'Remplacer tes données ?',
         'La sauvegarde contient ${nouvelles.matieres.length} matière(s), '
             '${nouvelles.questions.length} question(s) et ${nouvelles.essais.length} réponse(s). '
-            'Tout ce qui est dans l\'appli maintenant sera remplacé. '
-            'Exporte d\'abord si tu veux garder une copie.',
+            'Tout ce qui est dans l\'appli maintenant sera remplacé '
+            '(une copie est gardée sur le téléphone). Exporte d\'abord si tu veux en être sûr.',
         bouton: 'Remplacer',
       );
       if (ok) {
@@ -95,6 +95,14 @@ class EcranAccueil extends StatelessWidget {
                       'pour ne pas les écraser. Importe une sauvegarde. (${stockage.erreurChargement})'),
                   actions: [
                     TextButton(onPressed: () => _importer(context), child: const Text('Importer')),
+                  ],
+                ),
+              if (stockage.erreurEcriture != null)
+                MaterialBanner(
+                  content: Text('Enregistrement impossible sur le téléphone : '
+                      'exporte une sauvegarde tout de suite. (${stockage.erreurEcriture})'),
+                  actions: [
+                    TextButton(onPressed: stockage.exporter, child: const Text('Exporter')),
                   ],
                 ),
               if (stockage.erreurChargement == null && stockage.sauvegardeConseillee)

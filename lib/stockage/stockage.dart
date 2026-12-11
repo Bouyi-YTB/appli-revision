@@ -13,6 +13,29 @@ class Stockage extends ChangeNotifier {
   Donnees donnees = Donnees();
   String? erreurChargement;
 
+  /// Dernière erreur d'écriture (null si tout va bien).
+  String? erreurEcriture;
+
+  /// Les écritures passent l'une après l'autre, jamais en même temps.
+  Future<void> _file = Future.value();
+
+  Future<void> _ecrire() {
+    final texte = donnees.versTexte();
+    _file = _file.then((_) async {
+      try {
+        await support.ecrireTexte(texte);
+        if (erreurEcriture != null) {
+          erreurEcriture = null;
+          notifyListeners();
+        }
+      } catch (e) {
+        erreurEcriture = '$e';
+        notifyListeners();
+      }
+    });
+    return _file;
+  }
+
   Future<void> charger() async {
     try {
       final texte = await support.lireTexte();
@@ -29,7 +52,7 @@ class Stockage extends ChangeNotifier {
     modif(donnees);
     notifyListeners();
     if (erreurChargement != null) return;
-    await support.ecrireTexte(donnees.versTexte());
+    await _ecrire();
   }
 
   /// Envoie la sauvegarde (Drive, mail, Fichiers…) via le menu Partager.
@@ -47,7 +70,7 @@ class Stockage extends ChangeNotifier {
       donnees.dernierExport = avant;
     }
     notifyListeners();
-    if (erreurChargement == null) await support.ecrireTexte(donnees.versTexte());
+    if (erreurChargement == null) await _ecrire();
   }
 
   /// Vrai s'il faut rappeler d'exporter : des données, et pas d'export
@@ -67,10 +90,14 @@ class Stockage extends ChangeNotifier {
     return Donnees.depuisTexte(utf8.decode(octets));
   }
 
+  /// Remplace les données. L'ancien fichier est d'abord copié à côté
+  /// (donnees_revision_avant_import.json) pour pouvoir revenir en arrière.
   Future<void> remplacerPar(Donnees nouvelles) async {
+    final ancien = await support.lireTexte();
+    if (ancien != null) await support.ecrireCopie(ancien);
     donnees = nouvelles;
     erreurChargement = null;
     notifyListeners();
-    await support.ecrireTexte(donnees.versTexte());
+    await _ecrire();
   }
 }

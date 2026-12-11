@@ -81,4 +81,26 @@ void main() {
     expect(find.textContaining('Type non choisi · jamais testé · 2 question(s)'), findsOneWidget);
     expect(st.donnees.notionsDe(c.id).length, 2);
   });
+
+  testWidgets('test arrêté en route : gardé, mais ne compte pas', (tester) async {
+    final st = StockageMemoire();
+    final m = st.donnees.ajouterMatiere('SVT');
+    final c = st.donnees.ajouterChapitre(m.id, 'Cellules');
+    st.donnees.ajouterQuestion(c.id, 'Q1 ?', 'R1');
+    st.donnees.ajouterQuestion(c.id, 'Q2 ?', 'R2');
+    await tester.pumpWidget(MaterialApp(home: EcranChapitre(stockage: st, chapitreId: c.id)));
+    await tester.tap(find.textContaining('Test cours caché'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Voir la correction'));
+    await tester.pump();
+    await tester.tap(find.text('Faux'));
+    await tester.pump();
+    expect(st.donnees.essais.length, 1); // enregistré tout de suite
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Arrêter'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('test arrêté (ne compte pas)'), findsOneWidget);
+    expect(find.textContaining('Dernier test : jamais testé'), findsOneWidget);
+  });
 }

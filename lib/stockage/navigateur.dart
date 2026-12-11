@@ -7,3 +7,6 @@ Future<String?> lireTexte() async => (await SharedPreferences.getInstance()).get
 
 Future<void> ecrireTexte(String texte) async =>
     (await SharedPreferences.getInstance()).setString(_cle, texte);
+
+Future<void> ecrireCopie(String texte) async =>
+    (await SharedPreferences.getInstance()).setString('${_cle}_avant_import', texte);

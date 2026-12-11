@@ -44,31 +44,24 @@ class _EcranTestState extends State<EcranTest> {
         ..reset()
         ..start();
     });
-    // Chaque passage fini est enregistré tout de suite, pour ne rien perdre.
-    if (s.passageFini) _enregistrer();
+    // Chaque réponse est enregistrée tout de suite : rien n'est perdu
+    // si l'appli se ferme en plein test.
+    _enregistrer();
   }
 
   Future<void> _quitter() async {
     final premierPassageEnCours = !s.enReprise && !s.passageFini;
     if (premierPassageEnCours && s.essais.isNotEmpty) {
-      final garder = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Arrêter le test ?'),
-          content: const Text('Tu n\'as pas fini le premier passage. '
-              'Garder ces réponses dans ton historique ? La note ne portera que sur ce que tu as fait.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Continuer')),
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ne pas garder')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Garder')),
-          ],
-        ),
+      final arreter = await confirmer(
+        context,
+        'Arrêter le test ?',
+        'Tu n\'as pas fini le premier passage. Tes réponses restent dans l\'historique, '
+            'mais ce test ne comptera pas pour la note ni pour les couleurs.',
+        bouton: 'Arrêter',
       );
-      if (garder == null) return;
-      if (garder) await _enregistrer();
-    } else if (!premierPassageEnCours) {
-      await _enregistrer();
+      if (!arreter) return;
     }
+    await _enregistrer();
     if (mounted) Navigator.pop(context);
   }
 

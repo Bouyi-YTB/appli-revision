@@ -169,6 +169,14 @@ class Essai {
   /// Temps entre l'affichage de la question et la demande de correction.
   final int? dureeMs;
 
+  /// Notion de la question au moment de l'essai : le journal reste juste
+  /// même si la question change de notion ensuite.
+  final String? notionId;
+
+  /// Nombre de questions prévues au premier passage. Sert à savoir si
+  /// le test a été fini : un test arrêté en route ne compte pas pour la note.
+  final int? prevues;
+
   const Essai({
     required this.id,
     required this.questionId,
@@ -178,6 +186,8 @@ class Essai {
     required this.resultat,
     required this.date,
     this.dureeMs,
+    this.notionId,
+    this.prevues,
   });
 
   Map<String, dynamic> versJson() => {
@@ -189,6 +199,8 @@ class Essai {
         'resultat': resultat.name,
         'date': date.toIso8601String(),
         if (dureeMs != null) 'dureeMs': dureeMs,
+        if (notionId != null) 'notionId': notionId,
+        if (prevues != null) 'prevues': prevues,
       };
 
   factory Essai.depuisJson(Map<String, dynamic> j) => Essai(
@@ -200,6 +212,8 @@ class Essai {
         resultat: Resultat.values.byName(j['resultat'] as String),
         date: DateTime.parse(j['date'] as String),
         dureeMs: j['dureeMs'] as int?,
+        notionId: j['notionId'] as String?,
+        prevues: j['prevues'] as int?,
       );
 }
 

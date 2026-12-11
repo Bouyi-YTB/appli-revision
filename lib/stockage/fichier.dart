@@ -21,3 +21,9 @@ Future<void> ecrireTexte(String texte) async {
   await tmp.writeAsString(texte, flush: true);
   await tmp.rename(f.path);
 }
+
+/// Copie de sécurité avant un import.
+Future<void> ecrireCopie(String texte) async {
+  final f = await _fichier();
+  await File(f.path.replaceFirst('.json', '_avant_import.json')).writeAsString(texte, flush: true);
+}

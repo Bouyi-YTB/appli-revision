@@ -17,6 +17,10 @@ class ResumeSeance {
   /// Notions sous la limite du rouge à ce test.
   final List<String> notionsRatees;
 
+  /// Faux si le premier passage a été arrêté en route :
+  /// le test est gardé dans l'historique mais ne compte pas pour la note.
+  final bool complet;
+
   const ResumeSeance({
     required this.seanceId,
     required this.date,
@@ -24,6 +28,7 @@ class ResumeSeance {
     required this.note,
     required this.reprises,
     required this.notionsRatees,
+    this.complet = true,
   });
 }
 
@@ -42,8 +47,6 @@ Couleur couleurPour(double? note, double objectif, {double limiteRouge = 10}) {
 }
 
 extension Bilan on Donnees {
-  String? _notionDe(String questionId) => question(questionId)?.notionId;
-
   Matiere? _matiereDuChapitre(String chapitreId) {
     final c = chapitre(chapitreId);
     return c == null ? null : matiere(c.matiereId);
@@ -67,26 +70,28 @@ extension Bilan on Donnees {
       if (premiers.isEmpty) return;
       premiers.sort((a, b) => a.date.compareTo(b.date));
       final maxPassage = liste.map((e) => e.passage).reduce((a, b) => a > b ? a : b);
-      final parNotion = notesParNotion(premiers, _notionDe);
+      final parNotion = notesParNotion(premiers);
+      final prevues = premiers.first.prevues;
       resumes.add(ResumeSeance(
         seanceId: id,
         date: premiers.first.date,
         nombreQuestions: premiers.length,
-        note: noteParNotion(premiers, _notionDe),
+        note: noteParNotion(premiers),
         reprises: maxPassage - 1,
         notionsRatees: [
           for (final e in parNotion.entries)
             if (e.key != null && e.value < limite) e.key!,
         ],
+        complet: prevues == null || premiers.length >= prevues,
       ));
     });
     resumes.sort((a, b) => a.date.compareTo(b.date));
     return resumes;
   }
 
-  /// Note du premier passage du dernier test, ou null si jamais testé.
+  /// Note du premier passage du dernier test fini, ou null si jamais testé.
   double? derniereNote(String chapitreId) {
-    final s = seancesDe(chapitreId);
+    final s = seancesDe(chapitreId).where((s) => s.complet);
     return s.isEmpty ? null : s.last.note;
   }
 
@@ -96,9 +101,13 @@ extension Bilan on Donnees {
   double? derniereNoteNotion(String notionId) {
     final n = notion(notionId);
     if (n == null) return null;
-    final ids = questions.where((q) => q.notionId == notionId).map((q) => q.id).toSet();
-    final premiers =
-        essais.where((e) => e.passage == 1 && ids.contains(e.questionId)).toList();
+    final finies = {
+      for (final s in seancesDe(n.chapitreId))
+        if (s.complet) s.seanceId,
+    };
+    final premiers = essais
+        .where((e) => e.passage == 1 && e.notionId == notionId && finies.contains(e.seanceId))
+        .toList();
     if (premiers.isEmpty) return null;
     premiers.sort((a, b) => a.date.compareTo(b.date));
     final derniereSeance = premiers.last.seanceId;

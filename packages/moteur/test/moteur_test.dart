@@ -194,9 +194,13 @@ Tolède reprise en ? | 1085
     test('importer une fiche range les questions et réutilise une notion existante', () {
       final ch = d.ajouterChapitre(d.matieres.single.id, 'Autre');
       final existante = d.ajouterNotion(ch.id, 'Les croisades');
-      final r = d.importerFiche(ch.id, lireFiche('# les croisades\nA ? | a\n# Venise\nB ? | b\nC ? | c'));
+      const texte = '# les croisades\nA ? | a\n# Venise\nB ? | b\nC ? | c';
+      final r = d.importerFiche(ch.id, lireFiche(texte));
       expect(r.notionsCreees, 1);
       expect(r.questionsAjoutees, 3);
+      // Recoller la même fiche n'ajoute rien.
+      final r2 = d.importerFiche(ch.id, lireFiche(texte));
+      expect((r2.notionsCreees, r2.questionsAjoutees, r2.doublons), (0, 0, 3));
       expect(d.questionsDeNotion(existante.id).single.enonce, 'A ?');
       final venise = d.notionParTitre(ch.id, 'Venise')!;
       expect(d.questionsDeNotion(venise.id).length, 2);
@@ -219,6 +223,11 @@ Tolède reprise en ? | 1085
       expect(s.notePremierPassage, 10);
       expect(s.notesDesNotions[b.id], 0);
       d.ajouterEssais(s.essais);
+      // Le journal est figé : changer la notion d'une question après coup
+      // ne change pas l'ancienne note.
+      d.questionsDeNotion(b.id).single.notionId = a.id;
+      expect(d.derniereNote(ch.id), 10);
+      d.questionsDeNotion(a.id).last.notionId = b.id;
       expect(d.derniereNote(ch.id), 10);
       expect(d.couleurNotion(a.id), Couleur.vert);
       expect(d.couleurNotion(b.id), Couleur.rouge);
@@ -243,6 +252,44 @@ Tolède reprise en ? | 1085
     test('limite du rouge réglable', () {
       expect(couleurPour(11, 15, limiteRouge: 12), Couleur.rouge);
       expect(couleurPour(12, 15, limiteRouge: 12), Couleur.orange);
+    });
+  });
+
+  group('Test arrêté', () {
+    test('un test arrêté en route reste dans l\'historique mais ne compte pas', () {
+      final s1 = seance();
+      for (var i = 0; i < 4; i++) {
+        s1.repondre(Resultat.juste);
+      }
+      d.ajouterEssais(s1.essais);
+      final s2 = seance();
+      s2.repondre(Resultat.faux);
+      d.ajouterEssais(s2.essais);
+      final h = d.seancesDe(chap.id);
+      expect(h.length, 2);
+      expect(h.where((s) => !s.complet).length, 1);
+      expect(d.derniereNote(chap.id), 20);
+    });
+
+    test('sans notion : les questions forment un seul groupe', () {
+      final ch = d.ajouterChapitre(d.matieres.single.id, 'Mixte');
+      final a = d.ajouterNotion(ch.id, 'A');
+      for (var i = 0; i < 4; i++) {
+        d.ajouterQuestion(ch.id, 'a$i', 'r', notionId: a.id);
+      }
+      d.ajouterQuestion(ch.id, 'x', 'r');
+      d.ajouterQuestion(ch.id, 'y', 'r');
+      final s = SeanceDeTest(chapitreId: ch.id, questions: d.questionsDe(ch.id));
+      while (!s.passageFini) {
+        s.repondre(s.questionActuelle.notionId == null ? Resultat.faux : Resultat.juste);
+      }
+      expect(s.notePremierPassage, 10); // (20 + 0) / 2
+    });
+
+    test('sauvegarde abîmée : message clair', () {
+      expect(
+          () => Donnees.depuisTexte('{"format":"appli-revision","version":2,"matieres":[{"id":1}]}'),
+          throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('abîmée'))));
     });
   });
 }

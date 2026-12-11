@@ -146,9 +146,15 @@ class Donnees {
 
   /// Ajoute ce qui a été lu par [lireFiche] dans un chapitre.
   /// Un titre qui existe déjà comme notion la réutilise.
-  ({int notionsCreees, int questionsAjoutees}) importerFiche(String chapitreId, FicheLue fiche) {
+  /// Une question dont l'énoncé existe déjà dans le chapitre n'est pas
+  /// ajoutée une 2e fois (fiche recollée).
+  ({int notionsCreees, int questionsAjoutees, int doublons}) importerFiche(
+      String chapitreId, FicheLue fiche) {
     var nNotions = 0;
     var nQuestions = 0;
+    var nDoublons = 0;
+    String cle(String e) => e.trim().toLowerCase();
+    final existantes = {for (final q in questionsDe(chapitreId)) cle(q.enonce)};
     final parTitre = <String, String>{};
     for (final titre in fiche.notions) {
       var n = notionParTitre(chapitreId, titre);
@@ -159,11 +165,15 @@ class Donnees {
       parTitre[titre] = n.id;
     }
     for (final q in fiche.questions) {
+      if (!existantes.add(cle(q.enonce))) {
+        nDoublons++;
+        continue;
+      }
       ajouterQuestion(chapitreId, q.enonce, q.reponse,
           notionId: q.notion == null ? null : parTitre[q.notion]);
       nQuestions++;
     }
-    return (notionsCreees: nNotions, questionsAjoutees: nQuestions);
+    return (notionsCreees: nNotions, questionsAjoutees: nQuestions, doublons: nDoublons);
   }
 
   // ---------- Journal ----------
@@ -275,7 +285,13 @@ class Donnees {
     if (j is! Map<String, dynamic>) {
       throw const FormatException("Ce fichier n'est pas une sauvegarde de l'appli.");
     }
-    return Donnees.depuisJson(j);
+    try {
+      return Donnees.depuisJson(j);
+    } on FormatException {
+      rethrow;
+    } catch (_) {
+      throw const FormatException('Sauvegarde abîmée : des informations manquent ou sont fausses.');
+    }
   }
 }
 

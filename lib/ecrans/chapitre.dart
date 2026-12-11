@@ -74,10 +74,13 @@ class EcranChapitre extends StatelessWidget {
         bouton: 'Ajouter');
     if (r == null || r[0].isEmpty) return;
     final fiche = lireFiche(r[0]);
-    late ({int notionsCreees, int questionsAjoutees}) bilan;
+    late ({int notionsCreees, int questionsAjoutees, int doublons}) bilan;
     await stockage.changer((d) => bilan = d.importerFiche(chapitreId, fiche));
     if (!context.mounted) return;
     var texte = '${bilan.notionsCreees} notion(s) créée(s), ${bilan.questionsAjoutees} question(s) ajoutée(s).';
+    if (bilan.doublons > 0) {
+      texte += ' ${bilan.doublons} question(s) déjà présente(s), pas ajoutée(s).';
+    }
     if (fiche.lignesIgnorees.isNotEmpty) {
       texte += ' ${fiche.lignesIgnorees.length} ligne(s) de texte ignorée(s) '
           '(ni titre « # », ni « question | réponse »).';
@@ -210,7 +213,9 @@ class EcranChapitre extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: Pastille(couleurPour(s.note, d.matiere(c.matiereId)?.objectif ?? 10,
                       limiteRouge: d.matiere(c.matiereId)?.limiteRouge ?? 10)),
-                  title: Text('${texteDate(s.date)} : ${texteNote(s.note)}'),
+                  title: Text(s.complet
+                      ? '${texteDate(s.date)} : ${texteNote(s.note)}'
+                      : '${texteDate(s.date)} : test arrêté (ne compte pas)'),
                   subtitle: Text('${s.nombreQuestions} questions · ${s.reprises} reprise(s)'
                       '${s.notionsRatees.isEmpty ? '' : '\nÀ revoir : ${s.notionsRatees.map((id) => d.notion(id)?.titre ?? '?').join(', ')}'}'),
                 ),
