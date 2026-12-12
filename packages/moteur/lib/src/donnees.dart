@@ -9,7 +9,8 @@ class Donnees {
   /// 2 : notions, contrôles, coefficient et limite du rouge.
   /// 3 : feuilles blanches, cause des erreurs.
   /// 4 : tâches et réglages.
-  static const versionFormat = 4;
+  /// 5 : portée des tests (notions choisies, erreurs), liens des tâches.
+  static const versionFormat = 5;
 
   final List<Matiere> matieres;
   final List<Chapitre> chapitres;
@@ -63,7 +64,9 @@ class Donnees {
     for (final c in chapitresDe(id).toList()) {
       supprimerChapitre(c.id);
     }
-    controles.removeWhere((c) => c.matiereId == id);
+    for (final c in controles.where((c) => c.matiereId == id).toList()) {
+      supprimerControle(c.id);
+    }
     matieres.removeWhere((m) => m.id == id);
   }
 
@@ -94,7 +97,10 @@ class Donnees {
       c.chapitreIds.remove(id);
     }
     for (final t in taches.where((t) => t.chapitreId == id)) {
-      t.chapitreId = null;
+      t
+        ..chapitreId = null
+        ..notionIds.clear()
+        ..seulementErreurs = false;
     }
   }
 
@@ -121,6 +127,9 @@ class Donnees {
   void supprimerNotion(String id) {
     for (final q in questions.where((q) => q.notionId == id)) {
       q.notionId = null;
+    }
+    for (final t in taches) {
+      t.notionIds.remove(id);
     }
     notions.removeWhere((n) => n.id == id);
   }
@@ -224,7 +233,14 @@ class Donnees {
     c.sur = sur;
   }
 
-  void supprimerControle(String id) => controles.removeWhere((c) => c.id == id);
+  void supprimerControle(String id) {
+    controles.removeWhere((c) => c.id == id);
+    for (final t in taches.where((t) => t.controleId == id)) {
+      t.controleId = null;
+    }
+  }
+
+  Controle? controle(String id) => _trouver(controles, (c) => c.id == id);
 
   /// Contrôles d'une matière, du plus proche au plus lointain.
   List<Controle> controlesDe(String matiereId) =>
@@ -331,6 +347,7 @@ class Donnees {
                 notionId: notionDe[e.questionId],
                 prevues: e.prevues,
                 cause: e.cause,
+                portee: e.portee,
               ),
     ];
     return Donnees(

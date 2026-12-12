@@ -137,4 +137,81 @@ void main() {
     d.supprimerChapitre(c.id);
     expect(d.taches.single.chapitreId, isNull);
   });
+
+  group('liens d\'une tâche', () {
+    late Donnees d;
+    late Chapitre c;
+    late Notion n1, n2;
+    late Question q1, q2, q3;
+    setUp(() {
+      d = Donnees();
+      final m = d.ajouterMatiere('Histoire', objectif: 14);
+      c = d.ajouterChapitre(m.id, 'Croisades');
+      n1 = d.ajouterNotion(c.id, 'Appel de 1095');
+      n2 = d.ajouterNotion(c.id, 'Reconquista');
+      q1 = d.ajouterQuestion(c.id, 'Qui ?', 'Urbain II', notionId: n1.id);
+      q2 = d.ajouterQuestion(c.id, 'Où ?', 'Clermont', notionId: n1.id);
+      q3 = d.ajouterQuestion(c.id, 'Fin ?', '1492', notionId: n2.id);
+    });
+
+    void passer(Portee portee, List<Question> qs, Map<String, Resultat> r, DateTime date) {
+      final s = SeanceDeTest(chapitreId: c.id, questions: qs, portee: portee, debut: date);
+      while (!s.passageFini) {
+        s.repondre(r[s.questionActuelle.id]!, date: date);
+      }
+      d.ajouterEssais(s.essais);
+    }
+
+    test('un test sur des notions choisies ne change pas la note du chapitre', () {
+      passer(Portee.chapitre, [q1, q2, q3],
+          {q1.id: Resultat.juste, q2.id: Resultat.faux, q3.id: Resultat.juste}, lundi);
+      expect(d.derniereNote(c.id), 15); // (10 + 20) / 2
+      passer(Portee.notions, [q1, q2], {q1.id: Resultat.juste, q2.id: Resultat.juste}, mardi);
+      expect(d.derniereNote(c.id), 15); // inchangée
+      expect(d.derniereNoteNotion(n1.id), 20); // la notion, elle, est à jour
+      expect(d.seancesDe(c.id).last.portee, Portee.notions);
+    });
+
+    test('mes erreurs : questions ratées au dernier test, qui ne comptent pour aucune note', () {
+      passer(Portee.chapitre, [q1, q2, q3],
+          {q1.id: Resultat.moitie, q2.id: Resultat.juste, q3.id: Resultat.faux}, lundi);
+      expect(d.questionsRatees(c.id).map((q) => q.enonce), ['Qui ?', 'Fin ?']);
+      final noteNotion = d.derniereNoteNotion(n1.id);
+      passer(Portee.erreurs, d.questionsRatees(c.id),
+          {q1.id: Resultat.juste, q3.id: Resultat.juste}, mardi);
+      expect(d.derniereNoteNotion(n1.id), noteNotion);
+      expect(d.derniereNote(c.id), closeTo((13.5 + 0) / 2, 0.01));
+      expect(d.questionsRatees(c.id), isEmpty); // tout est juste à la reprise
+    });
+
+    test('test fini depuis un moment donné (pour cocher la tâche toute seule)', () {
+      expect(d.testFiniDepuis(c.id, lundi), isFalse);
+      passer(Portee.chapitre, [q1, q2, q3],
+          {q1.id: Resultat.juste, q2.id: Resultat.juste, q3.id: Resultat.juste}, mardi);
+      expect(d.testFiniDepuis(c.id, lundi), isTrue);
+      expect(d.testFiniDepuis(c.id, mercredi), isFalse);
+    });
+
+    test('sauvegarde et suppressions : notions, contrôle, lien', () {
+      final ctrl = d.ajouterControle(c.matiereId, mercredi, [c.id]);
+      final x = Tache(id: 'x', titre: 'Réviser', echeance: lundi)
+        ..chapitreId = c.id
+        ..notionIds.addAll([n1.id, n2.id])
+        ..seulementErreurs = true
+        ..controleId = ctrl.id
+        ..lien = 'https://exemple.fr/cours.pdf';
+      d.ajouterTache(x);
+      final y = Donnees.depuisTexte(d.versTexte()).taches.single;
+      expect(y.versJson(), x.versJson());
+
+      d.supprimerNotion(n1.id);
+      expect(x.notionIds, [n2.id]);
+      d.supprimerControle(ctrl.id);
+      expect(x.controleId, isNull);
+      d.supprimerChapitre(c.id);
+      expect(x.chapitreId, isNull);
+      expect(x.notionIds, isEmpty);
+      expect(x.seulementErreurs, isFalse);
+    });
+  });
 }

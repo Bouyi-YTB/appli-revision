@@ -21,6 +21,12 @@ class ResumeSeance {
   /// le test est gardé dans l'historique mais ne compte pas pour la note.
   final bool complet;
 
+  /// Tout le chapitre, des notions choisies, ou les erreurs seulement.
+  final Portee portee;
+
+  /// Compte pour la note du chapitre (et sa couleur).
+  bool get comptePourChapitre => complet && portee == Portee.chapitre;
+
   const ResumeSeance({
     required this.seanceId,
     required this.date,
@@ -29,6 +35,7 @@ class ResumeSeance {
     required this.reprises,
     required this.notionsRatees,
     this.complet = true,
+    this.portee = Portee.chapitre,
   });
 }
 
@@ -83,15 +90,18 @@ extension Bilan on Donnees {
             if (e.key != null && e.value < limite) e.key!,
         ],
         complet: prevues == null || premiers.length >= prevues,
+        portee: premiers.first.portee,
       ));
     });
     resumes.sort((a, b) => a.date.compareTo(b.date));
     return resumes;
   }
 
-  /// Note du premier passage du dernier test fini, ou null si jamais testé.
+  /// Note du premier passage du dernier test fini sur tout le chapitre,
+  /// ou null si jamais testé. Les tests partiels (notions choisies,
+  /// erreurs) ne comptent pas ici.
   double? derniereNote(String chapitreId) {
-    final s = seancesDe(chapitreId).where((s) => s.complet);
+    final s = seancesDe(chapitreId).where((s) => s.comptePourChapitre);
     return s.isEmpty ? null : s.last.note;
   }
 
@@ -103,7 +113,7 @@ extension Bilan on Donnees {
     if (n == null) return null;
     final finies = {
       for (final s in seancesDe(n.chapitreId))
-        if (s.complet) s.seanceId,
+        if (s.complet && s.portee != Portee.erreurs) s.seanceId,
     };
     final premiers = essais
         .where((e) => e.passage == 1 && e.notionId == notionId && finies.contains(e.seanceId))
@@ -117,6 +127,23 @@ extension Bilan on Donnees {
   /// Erreurs du chapitre par cause, sur tous les tests.
   Map<CauseErreur, int> causesDuChapitre(String chapitreId) =>
       compterCauses(essais.where((e) => e.chapitreId == chapitreId));
+
+  /// Questions pas justes au premier passage du dernier test du chapitre
+  /// (fini ou non), sans les questions retirées.
+  List<Question> questionsRatees(String chapitreId) {
+    final s = seancesDe(chapitreId);
+    if (s.isEmpty) return [];
+    final derniere = s.last.seanceId;
+    final ids = {
+      for (final e in essais)
+        if (e.seanceId == derniere && e.passage == 1 && e.resultat != Resultat.juste) e.questionId,
+    };
+    return [for (final q in questionsDe(chapitreId)) if (ids.contains(q.id)) q];
+  }
+
+  /// Un test fini aujourd'hui (depuis [depuis]) sur ce chapitre ?
+  bool testFiniDepuis(String chapitreId, DateTime depuis) =>
+      seancesDe(chapitreId).any((s) => s.complet && !s.date.isBefore(depuis));
 
   Couleur couleurNotion(String notionId) {
     final n = notion(notionId);

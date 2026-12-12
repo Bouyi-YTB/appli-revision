@@ -20,11 +20,17 @@ class EcranTest extends StatefulWidget {
   final Stockage stockage;
   final String chapitreId;
   final List<Question> questions;
+
+  /// Tout le chapitre, des notions choisies, ou les erreurs seulement.
+  /// Les erreurs seules passent sans feuille blanche.
+  final Portee portee;
+
   const EcranTest({
     super.key,
     required this.stockage,
     required this.chapitreId,
     required this.questions,
+    this.portee = Portee.chapitre,
   });
 
   @override
@@ -58,7 +64,7 @@ class _EcranTestState extends State<EcranTest> {
       for (final n in widget.stockage.donnees.notionsDe(widget.chapitreId))
         if (ids.contains(n.id)) n,
     ];
-    if (_notions.isEmpty) {
+    if (_notions.isEmpty || widget.portee == Portee.erreurs) {
       _demarrerQuestions({});
     } else {
       _phase = _Phase.choix;
@@ -79,6 +85,7 @@ class _EcranTestState extends State<EcranTest> {
       chapitreId: widget.chapitreId,
       questions: widget.questions,
       notionsPrioritaires: prioritaires,
+      portee: widget.portee,
     );
     _phase = _Phase.questions;
     _chrono

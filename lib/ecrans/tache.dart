@@ -35,6 +35,10 @@ class EcranTache extends StatefulWidget {
 class _EcranTacheState extends State<EcranTache> {
   final _titre = TextEditingController();
   final _nouvelIlFaut = TextEditingController();
+  final _lien = TextEditingController();
+  final List<String> _notionIds = [];
+  bool _seulementErreurs = false;
+  String? _controleId;
   Niveau _niveau = Niveau.siTemps;
   int _duree = 15;
   Lieu _lieu = Lieu.partout;
@@ -62,6 +66,10 @@ class _EcranTacheState extends State<EcranTache> {
       _ilFaut.addAll(t.ilFaut);
       _chapitreId = t.chapitreId;
       _repetition = t.repetition;
+      _notionIds.addAll(t.notionIds);
+      _seulementErreurs = t.seulementErreurs;
+      _controleId = t.controleId;
+      _lien.text = t.lien ?? '';
     }
   }
 
@@ -69,6 +77,7 @@ class _EcranTacheState extends State<EcranTache> {
   void dispose() {
     _titre.dispose();
     _nouvelIlFaut.dispose();
+    _lien.dispose();
     for (final m in _morceaux) {
       m.nom.dispose();
     }
@@ -95,6 +104,10 @@ class _EcranTacheState extends State<EcranTache> {
           ..lieu = _lieu
           ..ilFaut = [..._ilFaut]
           ..chapitreId = _chapitreId
+          ..notionIds = _chapitreId == null ? [] : [..._notionIds]
+          ..seulementErreurs = _chapitreId != null && _seulementErreurs
+          ..controleId = _controleId
+          ..lien = _lien.text.trim().isEmpty ? null : _lien.text.trim()
           ..repetition = _repetition;
       }
 
@@ -257,7 +270,9 @@ class _EcranTacheState extends State<EcranTache> {
   String _resume() {
     final morceaux = <String>[_lieu.libelle, _texteEcheance(_echeance)];
     if (_ilFaut.isNotEmpty) morceaux.add('il faut : ${_ilFaut.join(', ')}');
-    if (_chapitreId != null) morceaux.add('chapitre lié');
+    if (_chapitreId != null) morceaux.add(_seulementErreurs ? 'mes erreurs' : 'chapitre lié');
+    if (_controleId != null) morceaux.add('contrôle lié');
+    if (_lien.text.trim().isNotEmpty) morceaux.add('lien');
     if (_repetition != Repetition.jamais) morceaux.add(_texteRepetition(_repetition).toLowerCase());
     if (_morceaux.isNotEmpty) morceaux.add('${_morceaux.length} morceau(x)');
     return morceaux.join(' · ');
@@ -288,6 +303,12 @@ class _EcranTacheState extends State<EcranTache> {
     final chapitres = [
       for (final m in d.matieres)
         for (final c in d.chapitresDe(m.id)) (c.id, '${m.nom} · ${c.titre}'),
+    ];
+    // Contrôles à venir (ou celui déjà lié), du plus proche au plus lointain.
+    final controles = [
+      for (final c in [...d.controles]..sort((a, b) => a.date.compareTo(b.date)))
+        if (!jourDe(c.date).isBefore(_auj) || c.id == _controleId)
+          (c.id, '${d.matiere(c.matiereId)?.nom ?? '?'} · ${texteDateCourte(c.date)}'),
     ];
     return [
       lab('Lieu'),
@@ -370,7 +391,44 @@ class _EcranTacheState extends State<EcranTache> {
             const DropdownMenuItem(value: null, child: Text('Aucun')),
             for (final c in chapitres) DropdownMenuItem(value: c.$1, child: Text(c.$2)),
           ],
-          onChanged: (v) => setState(() => _chapitreId = v),
+          onChanged: (v) => setState(() {
+            _chapitreId = v;
+            _notionIds.clear();
+          }),
+        ),
+      ),
+      if (_chapitreId != null) ..._partieTest(context, discret: discret),
+      lab('Contrôle lié'),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: DropdownButton<String?>(
+          isExpanded: true,
+          value: controles.any((c) => c.$1 == _controleId) ? _controleId : null,
+          style: discret
+              ? Theme.of(context).textTheme.bodyMedium
+              : Theme.of(context).textTheme.bodyLarge,
+          items: [
+            const DropdownMenuItem(value: null, child: Text('Aucun')),
+            for (final c in controles) DropdownMenuItem(value: c.$1, child: Text(c.$2)),
+          ],
+          onChanged: (v) => setState(() {
+            _controleId = v;
+            // L'échéance devient la date du contrôle.
+            final c = v == null ? null : d.controle(v);
+            if (c != null && !jourDe(c.date).isBefore(_auj)) _echeance = jourDe(c.date);
+          }),
+        ),
+      ),
+      lab('Lien (vidéo, PDF du cours, site)'),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: TextField(
+          controller: _lien,
+          keyboardType: TextInputType.url,
+          onChanged: (_) => setState(() {}),
+          style: discret ? const TextStyle(fontSize: 14) : null,
+          decoration: const InputDecoration(
+              isDense: true, hintText: 'https://…', border: OutlineInputBorder()),
         ),
       ),
       lab('Répéter'),
@@ -383,6 +441,40 @@ class _EcranTacheState extends State<EcranTache> {
             onSelected: (_) => setState(() => _repetition = r),
           ),
       ]),
+    ];
+  }
+
+  /// Idées 1 et 2 : tester seulement des notions, ou seulement ses erreurs.
+  List<Widget> _partieTest(BuildContext context, {required bool discret}) {
+    final notions = widget.stockage.donnees.notionsDe(_chapitreId!);
+    return [
+      _etiquette(context, 'Le bouton « Tester » reprend', petit: discret),
+      _rangee([
+        ChoiceChip(
+          visualDensity: VisualDensity.compact,
+          label: const Text('Les questions'),
+          selected: !_seulementErreurs,
+          onSelected: (_) => setState(() => _seulementErreurs = false),
+        ),
+        ChoiceChip(
+          visualDensity: VisualDensity.compact,
+          label: const Text('Seulement mes erreurs'),
+          selected: _seulementErreurs,
+          onSelected: (_) => setState(() => _seulementErreurs = true),
+        ),
+      ]),
+      if (notions.isNotEmpty) ...[
+        _etiquette(context, 'Notions (aucune cochée = tout le chapitre)', petit: discret),
+        _rangee([
+          for (final n in notions)
+            FilterChip(
+              visualDensity: VisualDensity.compact,
+              label: Text(n.titre),
+              selected: _notionIds.contains(n.id),
+              onSelected: (oui) => setState(() => oui ? _notionIds.add(n.id) : _notionIds.remove(n.id)),
+            ),
+        ]),
+      ],
     ];
   }
 

@@ -233,9 +233,15 @@ class _EcranChapitreState extends State<EcranChapitre> {
                   contentPadding: EdgeInsets.zero,
                   leading: Pastille(couleurPour(s.note, d.matiere(c.matiereId)?.objectif ?? 10,
                       limiteRouge: d.matiere(c.matiereId)?.limiteRouge ?? 10)),
-                  title: Text(s.complet
-                      ? '${texteDate(s.date)} : ${texteNote(s.note)}'
-                      : '${texteDate(s.date)} : test arrêté (ne compte pas)'),
+                  title: Text(!s.complet
+                      ? '${texteDate(s.date)} : test arrêté (ne compte pas)'
+                      : switch (s.portee) {
+                          Portee.chapitre => '${texteDate(s.date)} : ${texteNote(s.note)}',
+                          Portee.notions =>
+                            '${texteDate(s.date)} : ${texteNote(s.note)} (notions choisies, compte pour elles seulement)',
+                          Portee.erreurs =>
+                            '${texteDate(s.date)} : ${texteNote(s.note)} (mes erreurs, ne compte pas)',
+                        }),
                   subtitle: Text('${s.nombreQuestions} questions · ${s.reprises} reprise(s)'
                       '${s.notionsRatees.isEmpty ? '' : '\nÀ revoir : ${s.notionsRatees.map((id) => d.notion(id)?.titre ?? '?').join(', ')}'}'),
                 ),

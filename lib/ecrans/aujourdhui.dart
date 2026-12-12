@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moteur/moteur.dart';
 
 import '../stockage/stockage.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import 'bandeaux.dart';
+import 'minuteur.dart';
 import 'outils.dart';
 import 'tache.dart';
 import 'test.dart';
@@ -196,7 +199,6 @@ class EcranAujourdhui extends StatelessWidget {
 
   Widget _ligne(BuildContext context, Donnees d, Tache t, DateTime auj,
       {String? raison, bool faite = false}) {
-    final ch = t.chapitreId == null ? null : d.chapitre(t.chapitreId!);
     final couleurs = Theme.of(context).colorScheme;
     return Card.outlined(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -223,21 +225,20 @@ class EcranAujourdhui extends StatelessWidget {
                     if (raison != null)
                       Text('Pas faisable : $raison',
                           style: TextStyle(fontSize: 12.5, color: couleurs.error)),
-                    if (ch != null && !faite)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.play_arrow, size: 18),
-                          label: Text('Lancer le test : ${ch.titre}'),
-                          style: OutlinedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              textStyle: const TextStyle(fontSize: 13)),
-                          onPressed: () => _lancerTest(context, d, ch),
-                        ),
-                      ),
+                    if (!faite) ..._boutons(context, d, t, auj),
                   ],
                 ),
               ),
+              if (!faite)
+                IconButton(
+                  tooltip: 'Minuteur',
+                  icon: Icon(Icons.timer_outlined, color: couleurs.onSurfaceVariant),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => EcranMinuteur(stockage: stockage, tacheId: t.id, jour: auj)),
+                  ),
+                ),
               IconButton(
                 tooltip: faite ? 'Marquer pas faite' : 'Marquer faite',
                 iconSize: 30,
@@ -252,17 +253,148 @@ class EcranAujourdhui extends StatelessWidget {
     );
   }
 
-  void _lancerTest(BuildContext context, Donnees d, Chapitre ch) {
-    final questions = d.questionsDe(ch.id);
+  /// Boutons « en un appui » d'une tâche : test (chapitre, notions ou
+  /// erreurs), contrôle, lien. Choix de l'élève du 12 déc. : 1, 2, 3, 6, 7, 8.
+  List<Widget> _boutons(BuildContext context, Donnees d, Tache t, DateTime auj) {
+    final boutons = <Widget>[];
+    Widget bouton(IconData icone, String texte, VoidCallback action) => OutlinedButton.icon(
+          icon: Icon(icone, size: 18),
+          label: Text(texte, overflow: TextOverflow.ellipsis),
+          style: OutlinedButton.styleFrom(
+              visualDensity: VisualDensity.compact, textStyle: const TextStyle(fontSize: 13)),
+          onPressed: action,
+        );
+    final ch = t.chapitreId == null ? null : d.chapitre(t.chapitreId!);
+    if (ch != null) {
+      final notions = [for (final id in t.notionIds) d.notion(id)?.titre].whereType<String>().toList();
+      final quoi = notions.isEmpty
+          ? ch.titre
+          : notions.length <= 2
+              ? notions.join(', ')
+              : '${notions.length} notions';
+      boutons.add(bouton(t.seulementErreurs ? Icons.replay : Icons.play_arrow,
+          t.seulementErreurs ? 'Mes erreurs : $quoi' : 'Tester : $quoi',
+          () => _lancerTest(context, d, t, ch, auj)));
+    }
+    final ctrl = t.controleId == null ? null : d.controle(t.controleId!);
+    if (ctrl != null) {
+      boutons.add(bouton(Icons.school_outlined,
+          'Réviser le contrôle (${ctrl.chapitreIds.length} chap.)', () => _ouvrirControle(context, t, ctrl, auj)));
+    }
+    if (t.lien != null && t.lien!.isNotEmpty) {
+      boutons.add(bouton(Icons.open_in_new, 'Ouvrir le lien', () => _ouvrirLien(context, t.lien!)));
+    }
+    if (boutons.isEmpty) return const [];
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Wrap(spacing: 8, runSpacing: 4, children: boutons),
+      ),
+    ];
+  }
+
+  Future<void> _lancerTest(BuildContext context, Donnees d, Tache t, Chapitre ch, DateTime auj) async {
+    var questions = t.seulementErreurs ? d.questionsRatees(ch.id) : d.questionsDe(ch.id);
+    if (t.notionIds.isNotEmpty) {
+      questions = [for (final q in questions) if (t.notionIds.contains(q.notionId)) q];
+    }
     if (questions.isEmpty) {
-      message(context, "« ${ch.titre} » n'a pas encore de questions.");
+      message(
+          context,
+          t.seulementErreurs
+              ? 'Aucune erreur au dernier test${t.notionIds.isEmpty ? '' : ' sur ces notions'}.'
+              : "Pas encore de questions${t.notionIds.isEmpty ? " dans « ${ch.titre} »" : ' dans ces notions'}.");
       return;
     }
-    Navigator.push(
+    final portee = t.seulementErreurs
+        ? Portee.erreurs
+        : (t.notionIds.isEmpty ? Portee.chapitre : Portee.notions);
+    final depart = DateTime.now();
+    await Navigator.push(
       context,
       MaterialPageRoute(
           builder: (_) =>
-              EcranTest(stockage: stockage, chapitreId: ch.id, questions: questions)),
+              EcranTest(stockage: stockage, chapitreId: ch.id, questions: questions, portee: portee)),
     );
+    // Idée 7 : le test est fini, la tâche se coche toute seule.
+    if (stockage.donnees.testFiniDepuis(ch.id, depart) && !t.faiteLe(auj)) {
+      await stockage.changer((_) => t.cocher(auj, true));
+      if (context.mounted) message(context, '« ${t.titre} » cochée : test fini.');
+    }
+  }
+
+  /// Idée 3 : les chapitres du contrôle, chacun avec son test. La tâche se
+  /// coche quand chaque chapitre a eu un test fini aujourd'hui.
+  Future<void> _ouvrirControle(BuildContext context, Tache t, Controle ctrl, DateTime auj) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => ListenableBuilder(
+        listenable: stockage,
+        builder: (ctx, _) {
+          final d = stockage.donnees;
+          final m = d.matiere(ctrl.matiereId);
+          return SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                ListTile(
+                  title: Text('Contrôle de ${m?.nom ?? '?'}'),
+                  subtitle: Text('${texteDateCourte(ctrl.date)} (${texteDans(ctrl.date)})'),
+                ),
+                for (final id in ctrl.chapitreIds)
+                  if (d.chapitre(id) case final c?)
+                    ListTile(
+                      leading: Pastille(d.couleurChapitre(c.id)),
+                      title: Text(c.titre),
+                      subtitle: Text(d.testFiniDepuis(c.id, auj)
+                          ? "Testé aujourd'hui : ${texteNote(d.derniereNote(c.id))}"
+                          : 'Dernier test : ${texteNote(d.derniereNote(c.id))}'),
+                      trailing: FilledButton.tonal(
+                        onPressed: d.questionsDe(c.id).isEmpty
+                            ? null
+                            : () async {
+                                await Navigator.push(
+                                  ctx,
+                                  MaterialPageRoute(
+                                      builder: (_) => EcranTest(
+                                          stockage: stockage,
+                                          chapitreId: c.id,
+                                          questions: stockage.donnees.questionsDe(c.id))),
+                                );
+                                final dd = stockage.donnees;
+                                final tous = ctrl.chapitreIds
+                                    .where((id) => dd.chapitre(id) != null)
+                                    .every((id) => dd.testFiniDepuis(id, auj));
+                                if (tous && !t.faiteLe(auj)) {
+                                  await stockage.changer((_) => t.cocher(auj, true));
+                                  if (ctx.mounted) {
+                                    Navigator.pop(ctx);
+                                    if (context.mounted) {
+                                      message(context, '« ${t.titre} » cochée : tous les chapitres testés.');
+                                    }
+                                  }
+                                }
+                              },
+                        child: const Text('Tester'),
+                      ),
+                    ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _ouvrirLien(BuildContext context, String lien) async {
+    var texte = lien.trim();
+    if (!texte.contains('://')) texte = 'https://$texte';
+    final uri = Uri.tryParse(texte);
+    var ok = false;
+    try {
+      ok = uri != null && await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+    if (!ok && context.mounted) message(context, "Impossible d'ouvrir ce lien : $lien");
   }
 }

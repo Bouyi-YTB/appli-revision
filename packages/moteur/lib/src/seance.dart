@@ -20,6 +20,8 @@ class SeanceDeTest {
   /// Nombre de questions du premier passage.
   final int prevues;
 
+  final Portee portee;
+
   List<Question> _aPoser;
   int _index = 0;
   int _passage = 1;
@@ -32,6 +34,7 @@ class SeanceDeTest {
     DateTime? debut,
     String? id,
     Set<String> notionsPrioritaires = const {},
+    this.portee = Portee.chapitre,
   })  : id = id ?? nouvelId(),
         debut = debut ?? DateTime.now(),
         _alea = alea ?? Random(),
@@ -82,6 +85,7 @@ class SeanceDeTest {
       notionId: q.notionId,
       prevues: _passage == 1 ? prevues : null,
       cause: r == Resultat.juste ? null : cause,
+      portee: portee,
     ));
     _index++;
   }

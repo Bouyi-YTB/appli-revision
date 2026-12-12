@@ -51,6 +51,18 @@ class Tache {
   /// Chapitre à réviser : la tâche propose « Lancer le test ».
   String? chapitreId;
 
+  /// Notions choisies dans ce chapitre : le test ne porte que sur elles.
+  List<String> notionIds;
+
+  /// Le test ne reprend que les erreurs du dernier test.
+  bool seulementErreurs;
+
+  /// Contrôle à préparer : la tâche propose ses chapitres.
+  String? controleId;
+
+  /// Lien à ouvrir (vidéo, PDF du cours, site).
+  String? lien;
+
   Repetition repetition;
 
   /// Les morceaux d'une même tâche partagent ce groupe.
@@ -70,11 +82,16 @@ class Tache {
     List<String>? ilFaut,
     required DateTime echeance,
     this.chapitreId,
+    List<String>? notionIds,
+    this.seulementErreurs = false,
+    this.controleId,
+    this.lien,
     this.repetition = Repetition.jamais,
     this.groupe,
     DateTime? creeLe,
     List<DateTime>? faites,
   })  : ilFaut = ilFaut ?? [],
+        notionIds = notionIds ?? [],
         echeance = jourDe(echeance),
         creeLe = creeLe ?? DateTime.now(),
         faites = faites ?? [];
@@ -145,6 +162,10 @@ class Tache {
         if (ilFaut.isNotEmpty) 'ilFaut': ilFaut,
         'echeance': echeance.toIso8601String(),
         if (chapitreId != null) 'chapitreId': chapitreId,
+        if (notionIds.isNotEmpty) 'notionIds': notionIds,
+        if (seulementErreurs) 'seulementErreurs': true,
+        if (controleId != null) 'controleId': controleId,
+        if (lien != null) 'lien': lien,
         'repetition': repetition.name,
         if (groupe != null) 'groupe': groupe,
         'creeLe': creeLe.toIso8601String(),
@@ -160,6 +181,10 @@ class Tache {
         ilFaut: [for (final x in (j['ilFaut'] as List?) ?? const []) x as String],
         echeance: DateTime.parse(j['echeance'] as String),
         chapitreId: j['chapitreId'] as String?,
+        notionIds: [for (final x in (j['notionIds'] as List?) ?? const []) x as String],
+        seulementErreurs: j['seulementErreurs'] as bool? ?? false,
+        controleId: j['controleId'] as String?,
+        lien: j['lien'] as String?,
         repetition: Repetition.values.byName(j['repetition'] as String? ?? 'jamais'),
         groupe: j['groupe'] as String?,
         creeLe: DateTime.parse(j['creeLe'] as String),

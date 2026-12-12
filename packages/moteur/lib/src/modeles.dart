@@ -177,6 +177,20 @@ enum CauseErreur {
 
 /// Un essai : une réponse à une question, pendant une séance.
 /// Le journal des essais ne se modifie jamais : on ajoute seulement.
+/// Ce qu'un test couvrait. Un test partiel ne doit pas fausser la note
+/// du chapitre.
+enum Portee {
+  /// Tout le chapitre : compte pour le chapitre et ses notions.
+  chapitre,
+
+  /// Seulement des notions choisies : compte pour ces notions seulement.
+  notions,
+
+  /// Seulement les erreurs du dernier test : ne compte pour aucune note
+  /// (que des questions déjà ratées, la note serait trompeuse).
+  erreurs,
+}
+
 class Essai {
   final String id;
   final String questionId;
@@ -202,6 +216,8 @@ class Essai {
   /// Cause de l'erreur (seulement pour « faux » et « à moitié », si dite).
   final CauseErreur? cause;
 
+  final Portee portee;
+
   const Essai({
     required this.id,
     required this.questionId,
@@ -214,6 +230,7 @@ class Essai {
     this.notionId,
     this.prevues,
     this.cause,
+    this.portee = Portee.chapitre,
   });
 
   Map<String, dynamic> versJson() => {
@@ -228,6 +245,7 @@ class Essai {
         if (notionId != null) 'notionId': notionId,
         if (prevues != null) 'prevues': prevues,
         if (cause != null) 'cause': cause!.name,
+        if (portee != Portee.chapitre) 'portee': portee.name,
       };
 
   factory Essai.depuisJson(Map<String, dynamic> j) => Essai(
@@ -242,6 +260,7 @@ class Essai {
         notionId: j['notionId'] as String?,
         prevues: j['prevues'] as int?,
         cause: j['cause'] == null ? null : CauseErreur.values.byName(j['cause'] as String),
+        portee: Portee.values.byName(j['portee'] as String? ?? 'chapitre'),
       );
 }
 

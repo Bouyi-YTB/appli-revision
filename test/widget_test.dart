@@ -245,4 +245,96 @@ void main() {
     expect(nouvelles.every((t) => t.ilFaut.contains('cahier de maths')), isTrue);
     expect(nouvelles[0].groupe, nouvelles[1].groupe);
   });
+
+  testWidgets('« Refaire mes erreurs » puis la tâche se coche toute seule', (tester) async {
+    final st = StockageMemoire();
+    final d = st.donnees;
+    final m = d.ajouterMatiere('Histoire', objectif: 15);
+    final c = d.ajouterChapitre(m.id, 'Croisades');
+    final n = d.ajouterNotion(c.id, 'Appel de 1095');
+    final q1 = d.ajouterQuestion(c.id, 'Qui lance l\'appel ?', 'Urbain II', notionId: n.id);
+    final q2 = d.ajouterQuestion(c.id, 'Où ?', 'Clermont', notionId: n.id);
+    // Un premier test : q1 fausse, q2 juste.
+    final s = SeanceDeTest(chapitreId: c.id, questions: [q1, q2]);
+    while (!s.passageFini) {
+      s.repondre(s.questionActuelle.id == q1.id ? Resultat.faux : Resultat.juste);
+    }
+    d.ajouterEssais(s.essais);
+    final noteAvant = d.derniereNote(c.id);
+    final t = Tache(id: 't', titre: 'Revoir les croisades', niveau: Niveau.minimum, echeance: DateTime.now())
+      ..chapitreId = c.id
+      ..seulementErreurs = true;
+    d.ajouterTache(t);
+
+    await tester.pumpWidget(MaterialApp(home: EcranAujourdhui(stockage: st)));
+    await tester.tap(find.text('Mes erreurs : Croisades'));
+    await tester.pumpAndSettle();
+    // Pas de feuille blanche, une seule question : celle ratée.
+    expect(find.text('Qui lance l\'appel ?'), findsOneWidget);
+    await tester.tap(find.text('Voir la correction'));
+    await tester.pump();
+    await tester.tap(find.text('Juste'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Terminer'));
+    await tester.pumpAndSettle();
+
+    expect(t.faiteLe(DateTime.now()), isTrue);
+    expect(find.textContaining('cochée : test fini'), findsOneWidget);
+    expect(d.derniereNote(c.id), noteAvant); // les erreurs seules ne changent pas la note
+    expect(d.seancesDe(c.id).last.portee, Portee.erreurs);
+  });
+
+  testWidgets('minuteur de la durée prévue, puis tâche faite', (tester) async {
+    final st = StockageMemoire();
+    final t = Tache(id: 't', titre: 'DM de maths', niveau: Niveau.minimum, dureeMin: 30, echeance: lundi);
+    st.donnees.ajouterTache(t);
+    await tester.pumpWidget(MaterialApp(home: EcranAujourdhui(stockage: st, jour: lundi)));
+    await tester.tap(find.byTooltip('Minuteur'));
+    await tester.pumpAndSettle();
+    expect(find.text('Temps restant'), findsOneWidget);
+    expect(find.text('sur 30:00'), findsOneWidget);
+    await tester.tap(find.text('+ 5 min'));
+    await tester.pump();
+    expect(find.text('sur 35:00'), findsOneWidget);
+    await tester.tap(find.text('Pause'));
+    await tester.pump();
+    expect(find.text('En pause'), findsOneWidget);
+    await tester.tap(find.text('Marquer la tâche faite'));
+    await tester.pumpAndSettle();
+    expect(t.faiteLe(lundi), isTrue);
+  });
+
+  testWidgets('choisir des notions et un contrôle dans la tâche', (tester) async {
+    tester.view.physicalSize = const Size(1080, 3000);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final st = StockageMemoire();
+    final d = st.donnees;
+    final m = d.ajouterMatiere('Histoire');
+    final c = d.ajouterChapitre(m.id, 'Croisades');
+    final n = d.ajouterNotion(c.id, 'Appel de 1095');
+    d.ajouterNotion(c.id, 'Reconquista');
+    final ctrl = d.ajouterControle(m.id, DateTime(2026, 12, 18), [c.id]);
+    await tester.pumpWidget(MaterialApp(home: EcranTache(stockage: st, jour: lundi)));
+    await tester.enterText(find.byType(TextField).first, 'Réviser');
+    await tester.tap(find.text('Aucun').first); // chapitre lié
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Histoire · Croisades').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Appel de 1095'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aucun').first); // contrôle lié
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Histoire · ven. 18').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'https://…'), 'exemple.fr/cours.pdf');
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    final t = d.taches.single;
+    expect(t.chapitreId, c.id);
+    expect(t.notionIds, [n.id]);
+    expect(t.controleId, ctrl.id);
+    expect(t.echeance, DateTime(2026, 12, 18)); // échéance = date du contrôle
+    expect(t.lien, 'exemple.fr/cours.pdf');
+  });
 }
