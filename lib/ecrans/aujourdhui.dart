@@ -5,6 +5,7 @@ import '../stockage/stockage.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'bandeaux.dart';
+import 'curseur_temps.dart';
 import 'minuteur.dart';
 import 'outils.dart';
 import 'tache.dart';
@@ -23,8 +24,6 @@ class EcranAujourdhui extends StatelessWidget {
 
   const EcranAujourdhui({super.key, required this.stockage, this.jour});
 
-  static const _temps = [15, 30, 60, dureePlus];
-
   Future<void> _ouvrir(BuildContext context, {Tache? tache}) => Navigator.push(
         context,
         MaterialPageRoute(
@@ -39,8 +38,7 @@ class EcranAujourdhui extends StatelessWidget {
         final d = stockage.donnees;
         final r = d.reglages;
         final auj = jourDe(jour ?? DateTime.now());
-        // « Plus » = pas de limite de temps.
-        final minutes = r.filtreMinutes == dureePlus ? null : r.filtreMinutes;
+        final minutes = r.filtreMinutes;
         final j = journee(d.taches, auj, ou: r.filtreLieu, minutes: minutes);
         final siTempsOuvert = j.minimumFini;
         return Scaffold(
@@ -65,19 +63,18 @@ class EcranAujourdhui extends StatelessWidget {
                 libelle: (l) => l.libelleFiltre,
                 choisir: (l) => stockage.changer((d) => d.reglages.filtreLieu = l),
               ),
-              _titreFiltre(context, 'Combien de temps as-tu devant toi ?'),
-              _chips<int>(
-                context,
-                valeurs: _temps,
-                choisi: r.filtreMinutes,
-                libelle: (m) => m == dureePlus ? "Plus d'1 h" : texteDuree(m),
-                choisir: (m) => stockage.changer((d) => d.reglages.filtreMinutes = m),
+              // Enregistré quand le doigt se lève : un seul enregistrement par geste.
+              CurseurTemps(
+                titre: 'Combien de temps as-tu devant toi ?',
+                minutes: r.filtreMinutes,
+                sansLimite: true,
+                aLaFin: (m) => stockage.changer((d) => d.reglages.filtreMinutes = m),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
                 child: Text(
                   'Tes réponses cachent ce que tu ne peux pas faire maintenant. '
-                  'Appuie encore sur un choix pour l\'enlever.',
+                  'Pour enlever le lieu, appuie encore dessus ; pour le temps, va tout à droite.',
                   style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),

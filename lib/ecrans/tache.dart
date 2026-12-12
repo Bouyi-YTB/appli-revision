@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moteur/moteur.dart';
 
 import '../stockage/stockage.dart';
+import 'curseur_temps.dart';
 import 'outils.dart';
 
 class _Morceau {
@@ -222,15 +223,11 @@ class _EcranTacheState extends State<EcranTache> {
                 onSelected: (_) => setState(() => _niveau = n),
               ),
           ]),
-          _etiquette(context, 'Combien de temps ça prend ?'),
-          _rangee([
-            for (final m in dureesProposees)
-              ChoiceChip(
-                label: Text(m == dureePlus ? "Plus d'1 h" : texteDuree(m)),
-                selected: _duree == m,
-                onSelected: (_) => setState(() => _duree = m),
-              ),
-          ]),
+          CurseurTemps(
+            titre: 'Combien de temps ça prend ?',
+            minutes: _duree,
+            enBougeant: (m) => setState(() => _duree = m!),
+          ),
           const SizedBox(height: 16),
           if (_version == 'A') _versionA(context) else _versionB(context),
         ],

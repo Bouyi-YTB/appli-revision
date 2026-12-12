@@ -38,9 +38,10 @@ enum Repetition {
   const Repetition(this.libelle);
 }
 
-/// Durées proposées, en minutes. 120 veut dire « Plus » (plus d'une heure).
-const dureesProposees = [5, 15, 30, 60, 120];
-const dureePlus = 120;
+/// Les crans du curseur de temps, en minutes (demande du 12 déc. : un
+/// curseur qui accroche sur 5, 10, 15… puis plus espacé). De 5 en 5
+/// jusqu'à 30 min, puis de plus en plus espacé jusqu'à 4 h.
+const paliersMinutes = [5, 10, 15, 20, 25, 30, 40, 45, 50, 60, 75, 90, 120, 150, 180, 240];
 
 /// Une tâche (« sortir les poubelles », « DM de maths »).
 class Tache {
@@ -208,9 +209,18 @@ class Tache {
 
 /// « 5 min », « 1 h », « plus d'1 h ».
 String texteDuree(int minutes) {
-  if (minutes >= dureePlus) return "plus d'1 h";
-  if (minutes >= 60 && minutes % 60 == 0) return '${minutes ~/ 60} h';
-  return '$minutes min';
+  if (minutes < 60) return '$minutes min';
+  final h = minutes ~/ 60, m = minutes % 60;
+  return m == 0 ? '$h h' : '$h h ${m.toString().padLeft(2, '0')}';
+}
+
+/// Le cran le plus proche d'une durée (pour placer le curseur).
+int indexPalier(int minutes) {
+  var meilleur = 0;
+  for (var i = 1; i < paliersMinutes.length; i++) {
+    if ((paliersMinutes[i] - minutes).abs() < (paliersMinutes[meilleur] - minutes).abs()) meilleur = i;
+  }
+  return meilleur;
 }
 
 DateTime jourDe(DateTime d) => DateTime(d.year, d.month, d.day);

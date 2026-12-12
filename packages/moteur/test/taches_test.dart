@@ -46,7 +46,11 @@ void main() {
     expect(long.raisonPasFaisable(Lieu.chezMoi, 30),
         "Il faut être devant l'ordi et elle prend 1 h, tu as 30 min");
     expect(long.raisonPasFaisable(null, null), isNull);
-    expect(texteDuree(dureePlus), "plus d'1 h");
+    expect(texteDuree(120), '2 h');
+    expect(texteDuree(75), '1 h 15');
+    expect(texteDuree(25), '25 min');
+    expect(paliersMinutes[indexPalier(33)], 30);
+    expect(paliersMinutes[indexPalier(1000)], 240);
   });
 
   test('journée : blocs, ordre par échéance, minimum fini', () {

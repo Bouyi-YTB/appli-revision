@@ -37,7 +37,7 @@ class _EcranMinuteurState extends State<EcranMinuteur> {
     super.initState();
     final t = _tache;
     // « Plus » (plus d'1 h) : on part sur 1 h 30, à ajuster.
-    final minutes = t == null ? 15 : (t.dureeMin >= dureePlus ? 90 : t.dureeMin);
+    final minutes = t == null ? 15 : t.dureeMin;
     _total = Duration(minutes: minutes);
     _lancer();
   }

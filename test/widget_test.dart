@@ -170,7 +170,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Sortir les poubelles');
     await tester.tap(find.text('Oui : minimum du jour'));
-    await tester.tap(find.text('5 min'));
+    // Curseur tout à gauche : 5 min (premier cran).
+    await tester.drag(find.byType(Slider), const Offset(-2000, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('5 min'), findsWidgets);
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
 
@@ -205,6 +208,24 @@ void main() {
     await tester.tap(find.text('Pas possible maintenant (1 tâche)'));
     await tester.pumpAndSettle();
     expect(find.text("Il faut être devant l'ordi"), findsOneWidget);
+  });
+
+  testWidgets('curseur « Combien de temps as-tu » : accroche sur les crans', (tester) async {
+    final st = StockageMemoire();
+    st.donnees.ajouterTache(Tache(id: 'a', titre: 'Court', niveau: Niveau.minimum, dureeMin: 5, echeance: lundi));
+    st.donnees.ajouterTache(Tache(id: 'b', titre: 'Long', niveau: Niveau.minimum, dureeMin: 60, echeance: lundi));
+    await tester.pumpWidget(MaterialApp(home: EcranAujourdhui(stockage: st, jour: lundi)));
+    expect(find.text('Pas de limite'), findsNWidgets(2)); // valeur + bout droit
+    await tester.drag(find.byType(Slider), const Offset(-2000, 0));
+    await tester.pumpAndSettle();
+    expect(st.donnees.reglages.filtreMinutes, 5);
+    expect(find.text('Pas possible maintenant (1 tâche)'), findsOneWidget);
+    await tester.tap(find.text('Pas possible maintenant (1 tâche)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Elle prend 1 h, tu as 5 min'), findsOneWidget);
+    await tester.drag(find.byType(Slider), const Offset(2000, 0));
+    await tester.pumpAndSettle();
+    expect(st.donnees.reglages.filtreMinutes, isNull); // tout à droite = filtre enlevé
   });
 
   testWidgets('versions A et B des options, et morceaux', (tester) async {
