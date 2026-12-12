@@ -17,7 +17,7 @@ class _Morceau {
 /// qu'ajouter une tâche prenne 5 secondes. Les options (lieu, échéance,
 /// il faut, morceaux, chapitre, répéter) existent en deux versions à
 /// comparer (demande du 12 déc.) :
-/// - A : repliées sous « Plus d'options » ;
+/// - A : repliées sous « Plus d'options » ;
 /// - B : toujours visibles, en plus discret (fond plus sombre, texte plus petit).
 class EcranTache extends StatefulWidget {
   final Stockage stockage;
@@ -139,7 +139,7 @@ class _EcranTacheState extends State<EcranTache> {
   Future<void> _supprimer() async {
     final t = _tache;
     if (t == null) return;
-    final ok = await confirmer(context, 'Supprimer « ${t.titre} » ?', 'La tâche sera effacée.');
+    final ok = await confirmer(context, 'Supprimer « ${t.titre} » ?', 'La tâche sera effacée.');
     if (!ok) return;
     await widget.stockage.changer((d) => d.supprimerTache(t.id));
     if (mounted) Navigator.pop(context);
@@ -169,7 +169,7 @@ class _EcranTacheState extends State<EcranTache> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: Text(edition ? 'Modifier' : 'Nouvelle tâche'),
+        title: Text(edition ? 'Modifier la tâche' : 'Nouvelle tâche'),
         actions: [
           FilledButton(
             onPressed: _enregistrer,
@@ -187,11 +187,13 @@ class _EcranTacheState extends State<EcranTache> {
             },
             itemBuilder: (_) => [
               CheckedPopupMenuItem(
-                  value: 'A', checked: _version == 'A', child: const Text('Version A : options repliées')),
+                  value: 'A',
+                  checked: _version == 'A',
+                  child: const Text('Réglages facultatifs : repliés')),
               CheckedPopupMenuItem(
                   value: 'B',
                   checked: _version == 'B',
-                  child: const Text('Version B : options visibles, plus discrètes')),
+                  child: const Text('Réglages facultatifs : toujours visibles')),
               if (edition) const PopupMenuItem(value: 'supprimer', child: Text('Supprimer la tâche')),
             ],
           ),
@@ -200,7 +202,7 @@ class _EcranTacheState extends State<EcranTache> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
-          _etiquette(context, 'Titre (obligatoire)'),
+          _etiquette(context, 'Quoi faire ?'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextField(
@@ -211,23 +213,20 @@ class _EcranTacheState extends State<EcranTache> {
                   hintText: 'ex. DM de maths', border: OutlineInputBorder()),
             ),
           ),
-          _etiquette(context, 'Niveau'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SegmentedButton<Niveau>(
-              showSelectedIcon: false,
-              segments: [
-                for (final n in Niveau.values) ButtonSegment(value: n, label: Text(n.libelle)),
-              ],
-              selected: {_niveau},
-              onSelectionChanged: (s) => setState(() => _niveau = s.first),
-            ),
-          ),
-          _etiquette(context, 'Durée'),
+          _etiquette(context, 'Obligatoire ce jour-là ?'),
+          _rangee([
+            for (final n in Niveau.values)
+              ChoiceChip(
+                label: Text(n == Niveau.minimum ? 'Oui : minimum du jour' : "Non : si j'ai le temps"),
+                selected: _niveau == n,
+                onSelected: (_) => setState(() => _niveau = n),
+              ),
+          ]),
+          _etiquette(context, 'Combien de temps ça prend ?'),
           _rangee([
             for (final m in dureesProposees)
               ChoiceChip(
-                label: Text(m == dureePlus ? 'Plus' : texteDuree(m)),
+                label: Text(m == dureePlus ? "Plus d'1 h" : texteDuree(m)),
                 selected: _duree == m,
                 onSelected: (_) => setState(() => _duree = m),
               ),
@@ -245,7 +244,7 @@ class _EcranTacheState extends State<EcranTache> {
         child: Card.filled(
           clipBehavior: Clip.antiAlias,
           child: ExpansionTile(
-            title: const Text("Plus d'options"),
+            title: const Text('Réglages facultatifs'),
             subtitle: Text(_resume(), maxLines: 2, overflow: TextOverflow.ellipsis),
             shape: const Border(),
             collapsedShape: const Border(),
@@ -258,20 +257,27 @@ class _EcranTacheState extends State<EcranTache> {
       );
 
   /// B : toujours visible, sur un fond plus sombre, texte plus petit.
+  /// Le titre dit pourquoi cette zone est plus sombre : rien n'y est obligatoire.
   Widget _versionB(BuildContext context) => Container(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
         padding: const EdgeInsets.only(top: 4, bottom: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: _options(context, discret: true),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Text('Réglages facultatifs', style: Theme.of(context).textTheme.titleSmall),
+            ),
+            ..._options(context, discret: true),
+          ],
         ),
       );
 
   String _resume() {
-    final morceaux = <String>[_lieu.libelle, _texteEcheance(_echeance)];
-    if (_ilFaut.isNotEmpty) morceaux.add('il faut : ${_ilFaut.join(', ')}');
-    if (_chapitreId != null) morceaux.add(_seulementErreurs ? 'mes erreurs' : 'chapitre lié');
-    if (_controleId != null) morceaux.add('contrôle lié');
+    final morceaux = <String>[_lieu.libelle, 'pour ${_texteEcheance(_echeance).toLowerCase()}'];
+    if (_ilFaut.isNotEmpty) morceaux.add('il te faut : ${_ilFaut.join(', ')}');
+    if (_chapitreId != null) morceaux.add(_seulementErreurs ? 'test de mes erreurs' : 'test du chapitre');
+    if (_controleId != null) morceaux.add('contrôle à préparer');
     if (_lien.text.trim().isNotEmpty) morceaux.add('lien');
     if (_repetition != Repetition.jamais) morceaux.add(_texteRepetition(_repetition).toLowerCase());
     if (_morceaux.isNotEmpty) morceaux.add('${_morceaux.length} morceau(x)');
@@ -311,7 +317,7 @@ class _EcranTacheState extends State<EcranTache> {
           (c.id, '${d.matiere(c.matiereId)?.nom ?? '?'} · ${texteDateCourte(c.date)}'),
     ];
     return [
-      lab('Lieu'),
+      lab('Il faut être où ?'),
       _rangee([
         for (final l in Lieu.values)
           ChoiceChip(
@@ -321,7 +327,7 @@ class _EcranTacheState extends State<EcranTache> {
             onSelected: (_) => setState(() => _lieu = l),
           ),
       ]),
-      lab('Échéance'),
+      lab('Pour quand ?'),
       _rangee([
         ChoiceChip(
           visualDensity: compact,
@@ -337,7 +343,7 @@ class _EcranTacheState extends State<EcranTache> {
         ),
         ChoiceChip(
           visualDensity: compact,
-          label: Text(autreDate ? texteDateCourte(_echeance) : 'Une date…'),
+          label: Text(autreDate ? texteDateCourte(_echeance) : 'Autre jour…'),
           selected: autreDate,
           onSelected: (_) async {
             final r = await _choisirDate(_echeance);
@@ -345,7 +351,7 @@ class _EcranTacheState extends State<EcranTache> {
           },
         ),
       ]),
-      lab('Il faut'),
+      lab('Ce qu\'il te faut pour la faire'),
       _rangee([
         for (final x in _ilFaut)
           InputChip(
@@ -356,7 +362,12 @@ class _EcranTacheState extends State<EcranTache> {
             onDeleted: () => setState(() => _ilFaut.remove(x)),
           ),
         for (final x in suggestions)
-          ActionChip(visualDensity: compact, label: Text(x), onPressed: () => _ajouterIlFaut(x)),
+          // Le « + » montre qu'un appui l'ajoute (déjà utilisé dans une autre tâche).
+          ActionChip(
+              visualDensity: compact,
+              avatar: const Icon(Icons.add, size: 16),
+              label: Text(x),
+              onPressed: () => _ajouterIlFaut(x)),
       ]),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
@@ -367,7 +378,7 @@ class _EcranTacheState extends State<EcranTache> {
           style: discret ? const TextStyle(fontSize: 14) : null,
           decoration: InputDecoration(
             isDense: true,
-            hintText: 'Un objet ou un ami (écrire ou dicter)',
+            hintText: 'Un objet ou une personne (écris ou dicte)',
             border: const OutlineInputBorder(),
             suffixIcon: IconButton(
               tooltip: 'Ajouter',
@@ -378,7 +389,8 @@ class _EcranTacheState extends State<EcranTache> {
         ),
       ),
       if (_tache == null) ..._partieMorceaux(context, discret: discret),
-      lab('Chapitre lié'),
+      lab('Chapitre à tester'),
+      _aide(context, 'La tâche aura un bouton « Faire le test ».', discret),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: DropdownButton<String?>(
@@ -398,7 +410,8 @@ class _EcranTacheState extends State<EcranTache> {
         ),
       ),
       if (_chapitreId != null) ..._partieTest(context, discret: discret),
-      lab('Contrôle lié'),
+      lab('Contrôle à préparer'),
+      _aide(context, 'La tâche aura un bouton pour tester ses chapitres, et sera pour le jour du contrôle.', discret),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: DropdownButton<String?>(
@@ -419,7 +432,7 @@ class _EcranTacheState extends State<EcranTache> {
           }),
         ),
       ),
-      lab('Lien (vidéo, PDF du cours, site)'),
+      lab('Lien à ouvrir (vidéo, PDF du cours, site)'),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: TextField(
@@ -431,7 +444,7 @@ class _EcranTacheState extends State<EcranTache> {
               isDense: true, hintText: 'https://…', border: OutlineInputBorder()),
         ),
       ),
-      lab('Répéter'),
+      lab('À refaire ?'),
       _rangee([
         for (final r in Repetition.values)
           ChoiceChip(
@@ -448,23 +461,23 @@ class _EcranTacheState extends State<EcranTache> {
   List<Widget> _partieTest(BuildContext context, {required bool discret}) {
     final notions = widget.stockage.donnees.notionsDe(_chapitreId!);
     return [
-      _etiquette(context, 'Le bouton « Tester » reprend', petit: discret),
+      _etiquette(context, 'Quelles questions ?', petit: discret),
       _rangee([
         ChoiceChip(
           visualDensity: VisualDensity.compact,
-          label: const Text('Les questions'),
+          label: const Text('Toutes'),
           selected: !_seulementErreurs,
           onSelected: (_) => setState(() => _seulementErreurs = false),
         ),
         ChoiceChip(
           visualDensity: VisualDensity.compact,
-          label: const Text('Seulement mes erreurs'),
+          label: const Text('Celles ratées au dernier test'),
           selected: _seulementErreurs,
           onSelected: (_) => setState(() => _seulementErreurs = true),
         ),
       ]),
       if (notions.isNotEmpty) ...[
-        _etiquette(context, 'Notions (aucune cochée = tout le chapitre)', petit: discret),
+        _etiquette(context, 'Seulement certaines notions ? (rien coché = tout le chapitre)', petit: discret),
         _rangee([
           for (final n in notions)
             FilterChip(
@@ -479,7 +492,8 @@ class _EcranTacheState extends State<EcranTache> {
   }
 
   List<Widget> _partieMorceaux(BuildContext context, {required bool discret}) => [
-        _etiquette(context, 'Morceaux', petit: discret),
+        _etiquette(context, 'Trop longue ? Coupe-la en morceaux', petit: discret),
+        _aide(context, 'Chaque morceau devient une tâche à part (ex. « DM de maths : exercice 1 »).', discret),
         for (final m in _morceaux)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
@@ -501,7 +515,7 @@ class _EcranTacheState extends State<EcranTache> {
                           for (final n in Niveau.values)
                             ChoiceChip(
                               visualDensity: VisualDensity.compact,
-                              label: Text(n == Niveau.minimum ? 'Minimum' : n.libelle),
+                              label: Text(n == Niveau.minimum ? 'Obligatoire' : "Si j'ai le temps"),
                               selected: m.niveau == n,
                               onSelected: (_) => setState(() => m.niveau = n),
                             ),
@@ -533,7 +547,7 @@ class _EcranTacheState extends State<EcranTache> {
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
               icon: const Icon(Icons.content_cut, size: 18),
-              label: Text(_morceaux.isEmpty ? 'Couper en morceaux' : 'Ajouter un morceau'),
+              label: const Text('Ajouter un morceau'),
               onPressed: () => setState(() => _morceaux.add(_Morceau(_niveau, _echeance))),
             ),
           ),
@@ -547,6 +561,15 @@ class _EcranTacheState extends State<EcranTache> {
                     ? Theme.of(context).textTheme.labelMedium
                     : Theme.of(context).textTheme.labelLarge)
                 ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      );
+
+  /// Une ligne d'explication sous un titre, quand le titre seul ne dit pas
+  /// ce que le choix change.
+  Widget _aide(BuildContext context, String texte, bool discret) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+        child: Text(texte,
+            style: TextStyle(
+                fontSize: discret ? 12 : 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       );
 
   Widget _rangee(List<Widget> enfants) => Padding(

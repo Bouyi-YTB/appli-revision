@@ -29,7 +29,7 @@ String texteDateCourte(DateTime d) {
   return '${jours[d.weekday - 1]} ${d.day} ${mois[d.month - 1]}';
 }
 
-/// « dans 3 jours », « demain », « aujourd'hui », « il y a 2 jours ».
+/// « dans 3 jours », « demain », « aujourd'hui », « il y a 2 jours ».
 String texteDans(DateTime d) {
   final auj = DateTime.now();
   final n = DateTime(d.year, d.month, d.day).difference(DateTime(auj.year, auj.month, auj.day)).inDays;

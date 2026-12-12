@@ -12,7 +12,7 @@ enum _Phase { choix, feuille, grille, questions }
 ///
 /// 1. (si le chapitre a des notions) Feuille blanche : l'élève écrit tout ce
 ///    qu'il sait, puis coche les notions écrites. But : trouver les oublis
-///    sans aucun indice (rappel libre, « détecteur de trous », 5,0/5).
+///    sans aucun indice (rappel libre, « détecteur de trous », 5,0/5).
 /// 2. Questions une à une, réponse sur la feuille, correction, auto-correction.
 ///    Après une erreur, sa cause en un geste (but : bilan du soir).
 /// 3. Reprise des erreurs.
@@ -284,7 +284,7 @@ class _EcranTestState extends State<EcranTest> {
         Text('Qu\'as-tu écrit ?', style: theme.textTheme.headlineSmall),
         const SizedBox(height: 8),
         const Text('Coche seulement les notions que tu as vraiment écrites, même en partie. '
-            'Pas celles que tu « connais ».'),
+            'Pas celles que tu « connais ».'),
         const SizedBox(height: 12),
         Expanded(
           child: ListView(children: [
@@ -351,7 +351,7 @@ class _EcranTestState extends State<EcranTest> {
     );
   }
 
-  /// Les trois boutons empilés, « Faux » en bas, sous le pouce : quand on
+  /// Les trois boutons empilés, « Faux » en bas, sous le pouce : quand on
   /// hésite, le geste le plus facile est le plus sévère (on se juge souvent
   /// trop bien). Tous de la même taille, pour ne pousser vers aucun.
   List<Widget> _boutonsResultat() => [

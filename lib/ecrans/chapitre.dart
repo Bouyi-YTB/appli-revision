@@ -24,7 +24,7 @@ class _EcranChapitreState extends State<EcranChapitre> {
   String get chapitreId => widget.chapitreId;
 
   /// Réponses cachées par défaut : les relire juste avant le test donne
-  /// l'illusion de savoir (« Ne pas relire juste avant un test », 4,7/5).
+  /// l'illusion de savoir (« Ne pas relire juste avant un test », 4,7/5).
   bool _reponsesVisibles = false;
 
   // ---------- Notions ----------
@@ -46,8 +46,8 @@ class _EcranChapitreState extends State<EcranChapitre> {
   }
 
   Future<void> _supprimerNotion(BuildContext context, Notion n) async {
-    final ok = await confirmer(context, 'Supprimer la notion « ${n.titre} » ?',
-        'Ses questions restent dans le chapitre, rangées dans « Sans notion ».');
+    final ok = await confirmer(context, 'Supprimer la notion « ${n.titre} » ?',
+        'Ses questions restent dans le chapitre, rangées dans « Sans notion ».');
     if (ok) await stockage.changer((d) => d.supprimerNotion(n.id));
   }
 
@@ -80,7 +80,7 @@ class _EcranChapitreState extends State<EcranChapitre> {
     final r = await demanderTextes(context,
         titre: 'Coller la fiche ou des questions',
         libelles: [
-          'Titres en « # » = notions. Questions : question | réponse\n\nExemple :\n$_exempleFiche'
+          'Titres en « # » = notions. Questions : question | réponse\n\nExemple :\n$_exempleFiche'
         ],
         multiligne: [true],
         bouton: 'Ajouter');
@@ -95,7 +95,7 @@ class _EcranChapitreState extends State<EcranChapitre> {
     }
     if (fiche.lignesIgnorees.isNotEmpty) {
       texte += ' ${fiche.lignesIgnorees.length} ligne(s) de texte ignorée(s) '
-          '(ni titre « # », ni « question | réponse »).';
+          '(ni titre « # », ni « question | réponse »).';
     }
     message(context, texte);
   }
@@ -115,7 +115,7 @@ class _EcranChapitreState extends State<EcranChapitre> {
   }
 
   Future<void> _supprimerChapitre(BuildContext context, Chapitre c) async {
-    final ok = await confirmer(context, 'Supprimer « ${c.titre} » ?',
+    final ok = await confirmer(context, 'Supprimer « ${c.titre} » ?',
         'Ses notions, questions et tous ses résultats de tests seront effacés.');
     if (!ok) return;
     await stockage.changer((d) => d.supprimerChapitre(c.id));
@@ -163,7 +163,7 @@ class _EcranChapitreState extends State<EcranChapitre> {
             ],
           ),
           // Le bouton de test est en bas, sous le pouce : c'est l'action
-          // principale de la page (« Se tester bat relire », preuve 5/5).
+          // principale de la page (« Se tester bat relire », preuve 5/5).
           bottomNavigationBar: SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -215,8 +215,8 @@ class _EcranChapitreState extends State<EcranChapitre> {
               if (questions.isEmpty && notions.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text('Le plus rapide : « Coller » ta fiche de chapitre. Chaque titre « # » '
-                      'devient une notion, et chaque ligne « question | réponse » une question '
+                  child: Text('Le plus rapide : « Coller » ta fiche de chapitre. Chaque titre « # » '
+                      'devient une notion, et chaque ligne « question | réponse » une question '
                       'rangée sous ce titre.\n\nExemple :\n$_exempleFiche'),
                 ),
               for (final n in notions) _blocNotion(context, d, n),

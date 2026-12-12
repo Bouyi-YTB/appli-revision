@@ -10,18 +10,27 @@ enum Niveau {
 }
 
 /// Où la tâche peut se faire. Les lieux s'emboîtent : ce qui se fait
-/// « partout » se fait aussi chez toi, et chez toi avec l'ordi.
+/// n'importe où se fait aussi chez toi, et chez toi devant l'ordi.
+///
+/// Trois textes, parce que la même valeur répond à trois questions
+/// différentes (revu le 12 déc. : « Partout » ne répondait pas à
+/// « Où es-tu ? ») :
+/// - [libelle] : « Il faut être où ? » (fiche de la tâche) ;
+/// - [libelleFiltre] : « Où es-tu en ce moment ? » (écran Aujourd'hui) ;
+/// - [besoin] : la raison affichée quand la tâche n'est pas possible.
 enum Lieu {
-  partout('Partout'),
-  chezMoi('Chez moi'),
-  avecOrdi("Avec l'ordi");
+  partout("N'importe où", 'Pas chez moi', ''),
+  chezMoi('Chez moi', 'Chez moi', 'il faut être chez toi'),
+  avecOrdi("Devant l'ordi", "Devant l'ordi", "il faut être devant l'ordi");
 
   final String libelle;
-  const Lieu(this.libelle);
+  final String libelleFiltre;
+  final String besoin;
+  const Lieu(this.libelle, this.libelleFiltre, this.besoin);
 }
 
 enum Repetition {
-  jamais('Jamais'),
+  jamais('Une seule fois'),
   chaqueJour('Chaque jour'),
   chaqueSemaine('Chaque semaine');
 
@@ -145,12 +154,17 @@ class Tache {
   }
 
   /// Pourquoi elle n'est pas faisable maintenant (texte court), ou null.
+  /// Pourquoi la tâche n'est pas possible maintenant, en phrase entière :
+  /// « Il faut être chez toi », « Elle prend 1 h, tu as 30 min ».
   String? raisonPasFaisable(Lieu? ou, int? minutes) {
     final raisons = [
-      if (ou != null && lieu.index > ou.index) lieu.libelle.toLowerCase(),
-      if (minutes != null && dureeMin > minutes) texteDuree(dureeMin),
+      if (ou != null && lieu.index > ou.index) lieu.besoin,
+      if (minutes != null && dureeMin > minutes)
+        'elle prend ${texteDuree(dureeMin)}, tu as ${texteDuree(minutes)}',
     ];
-    return raisons.isEmpty ? null : raisons.join(', ');
+    if (raisons.isEmpty) return null;
+    final texte = raisons.join(' et ');
+    return texte[0].toUpperCase() + texte.substring(1);
   }
 
   Map<String, dynamic> versJson() => {

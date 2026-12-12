@@ -5,7 +5,7 @@ import 'package:ota_update/ota_update.dart';
 
 import '../maj/mise_a_jour.dart';
 
-/// Écran « Mettre à jour l'appli » : vérifie s'il y a une version plus
+/// Écran « Mettre à jour l'appli » : vérifie s'il y a une version plus
 /// récente et l'installe en un bouton. Les données restent.
 class EcranMiseAJour extends StatefulWidget {
   const EcranMiseAJour({super.key});

@@ -36,7 +36,7 @@ class _EcranMinuteurState extends State<EcranMinuteur> {
   void initState() {
     super.initState();
     final t = _tache;
-    // « Plus » (plus d'1 h) : on part sur 1 h 30, à ajuster.
+    // « Plus » (plus d'1 h) : on part sur 1 h 30, à ajuster.
     final minutes = t == null ? 15 : (t.dureeMin >= dureePlus ? 90 : t.dureeMin);
     _total = Duration(minutes: minutes);
     _lancer();
@@ -117,14 +117,14 @@ class _EcranMinuteurState extends State<EcranMinuteur> {
           child: Column(
             children: [
               const Spacer(),
-              Text(_fini ? 'C\'est fini !' : (enPause ? 'En pause' : 'Temps restant'),
+              Text(_fini ? 'Temps écoulé !' : (enPause ? 'En pause' : 'Temps restant'),
                   style: theme.textTheme.titleMedium),
               const SizedBox(height: 8),
               Text(_texte(_reste),
                   style: theme.textTheme.displayLarge?.copyWith(
                       fontFeatures: const [FontFeature.tabularFigures()])),
               const SizedBox(height: 8),
-              Text('sur ${_texte(_total)}', style: theme.textTheme.bodyMedium),
+              Text('Prévu : ${_texte(_total)}', style: theme.textTheme.bodyMedium),
               const SizedBox(height: 24),
               LinearProgressIndicator(
                 value: _total.inMilliseconds == 0
@@ -159,7 +159,7 @@ class _EcranMinuteurState extends State<EcranMinuteur> {
                   onPressed: _marquerFaite,
                   child: const Padding(
                     padding: EdgeInsets.all(12),
-                    child: Text('Marquer la tâche faite'),
+                    child: Text("C'est fait : cocher la tâche"),
                   ),
                 ),
               ),

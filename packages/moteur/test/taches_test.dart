@@ -43,7 +43,8 @@ void main() {
     final long = t('exposé', duree: 60, lieu: Lieu.avecOrdi);
     expect(long.faisable(null, 30), isFalse);
     expect(long.faisable(null, 60), isTrue);
-    expect(long.raisonPasFaisable(Lieu.chezMoi, 30), "avec l'ordi, 1 h");
+    expect(long.raisonPasFaisable(Lieu.chezMoi, 30),
+        "Il faut être devant l'ordi et elle prend 1 h, tu as 30 min");
     expect(long.raisonPasFaisable(null, null), isNull);
     expect(texteDuree(dureePlus), "plus d'1 h");
   });

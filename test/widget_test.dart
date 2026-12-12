@@ -163,11 +163,13 @@ void main() {
   testWidgets('ajouter une tâche du minimum, puis la cocher', (tester) async {
     final st = StockageMemoire();
     await tester.pumpWidget(MaterialApp(home: EcranAujourdhui(stockage: st, jour: lundi)));
-    expect(find.textContaining('Ajoute ta première tâche'), findsOneWidget);
-    await tester.tap(find.text('Tâche'));
+    expect(find.textContaining('Rien à faire. Pour ajouter une tâche'), findsOneWidget);
+    // Aucun bloc à dérouler quand il n'y a rien dedans.
+    expect(find.byType(ExpansionTile), findsNothing);
+    await tester.tap(find.text('Ajouter une tâche'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Sortir les poubelles');
-    await tester.tap(find.text('Minimum du jour'));
+    await tester.tap(find.text('Oui : minimum du jour'));
     await tester.tap(find.text('5 min'));
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
@@ -177,13 +179,13 @@ void main() {
     expect(t.dureeMin, 5);
     expect(t.lieu, Lieu.partout); // valeur par défaut
     expect(find.text('Sortir les poubelles'), findsOneWidget);
-    expect(find.textContaining("5 min · Partout · aujourd'hui"), findsOneWidget);
+    expect(find.textContaining("5 min · pour aujourd'hui"), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Marquer faite'));
+    await tester.tap(find.byTooltip("Cocher : c'est fait"));
     await tester.pumpAndSettle();
     expect(t.faiteLe(lundi), isTrue);
-    expect(find.text("Fait aujourd'hui (1)"), findsOneWidget);
-    expect(find.text('Minimum du jour fini.'), findsOneWidget);
+    expect(find.text("Déjà fait aujourd'hui (1 tâche)"), findsOneWidget);
+    expect(find.text('Rien à faire : tout le minimum est fait.'), findsOneWidget);
   });
 
   testWidgets('filtre « Où es-tu ? » : une tâche avec l\'ordi passe en pas faisable', (tester) async {
@@ -193,15 +195,16 @@ void main() {
       ..ilFaut.add('Léo'));
     await tester.pumpWidget(MaterialApp(home: EcranAujourdhui(stockage: st, jour: lundi)));
     expect(find.text('Exposé'), findsOneWidget);
-    expect(find.textContaining('il faut : Léo'), findsOneWidget);
+    expect(find.textContaining("devant l'ordi · pour aujourd'hui · il te faut : Léo"), findsOneWidget);
     await tester.tap(find.text('Chez moi'));
     await tester.pumpAndSettle();
     expect(st.donnees.reglages.filtreLieu, Lieu.chezMoi);
-    expect(find.text('Pas faisable maintenant (1)'), findsOneWidget);
+    expect(find.text('Pas possible maintenant (1 tâche)'), findsOneWidget);
+    expect(find.textContaining('Rien à faire ici. 1 tâche du minimum attend'), findsOneWidget);
     expect(find.text('Exposé'), findsNothing); // replié
-    await tester.tap(find.text('Pas faisable maintenant (1)'));
+    await tester.tap(find.text('Pas possible maintenant (1 tâche)'));
     await tester.pumpAndSettle();
-    expect(find.text("Pas faisable : avec l'ordi"), findsOneWidget);
+    expect(find.text("Il faut être devant l'ordi"), findsOneWidget);
   });
 
   testWidgets('versions A et B des options, et morceaux', (tester) async {
@@ -212,25 +215,28 @@ void main() {
     st.donnees.ajouterTache(Tache(id: 'x', titre: 'Ancienne', echeance: lundi)..ilFaut.add('cahier de maths'));
     await tester.pumpWidget(MaterialApp(home: EcranTache(stockage: st, jour: lundi)));
     // B par défaut : les options se voient sans rien ouvrir.
-    expect(find.text('Lieu'), findsOneWidget);
-    expect(find.text("Plus d'options"), findsNothing);
+    expect(find.text('Il faut être où ?'), findsOneWidget);
+    expect(find.widgetWithText(ExpansionTile, 'Réglages facultatifs'), findsNothing);
     expect(find.text('cahier de maths'), findsOneWidget); // déjà utilisé : proposé
 
     await tester.tap(find.byType(PopupMenuButton<String>));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Version A : options repliées'));
+    await tester.tap(find.text('Réglages facultatifs : repliés'));
     await tester.pumpAndSettle();
     expect(st.donnees.reglages.optionsTache, 'A');
-    expect(find.text("Plus d'options"), findsOneWidget);
-    expect(find.text('Lieu'), findsNothing);
+    expect(find.widgetWithText(ExpansionTile, 'Réglages facultatifs'), findsOneWidget);
+    expect(find.text('Il faut être où ?'), findsNothing);
 
-    await tester.tap(find.text("Plus d'options"));
+    await tester.tap(find.text('Réglages facultatifs'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'DM de maths');
     await tester.tap(find.text('cahier de maths'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Couper en morceaux'));
-    await tester.tap(find.text('Couper en morceaux'));
+    await tester.ensureVisible(find.text('Ajouter un morceau'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter un morceau'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ajouter un morceau'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ajouter un morceau'));
     await tester.pumpAndSettle();
@@ -267,7 +273,7 @@ void main() {
     d.ajouterTache(t);
 
     await tester.pumpWidget(MaterialApp(home: EcranAujourdhui(stockage: st)));
-    await tester.tap(find.text('Mes erreurs : Croisades'));
+    await tester.tap(find.text('Refaire mes erreurs : Croisades'));
     await tester.pumpAndSettle();
     // Pas de feuille blanche, une seule question : celle ratée.
     expect(find.text('Qui lance l\'appel ?'), findsOneWidget);
@@ -279,7 +285,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(t.faiteLe(DateTime.now()), isTrue);
-    expect(find.textContaining('cochée : test fini'), findsOneWidget);
+    expect(find.textContaining('Test fini : « Revoir les croisades » est cochée'), findsOneWidget);
     expect(d.derniereNote(c.id), noteAvant); // les erreurs seules ne changent pas la note
     expect(d.seancesDe(c.id).last.portee, Portee.erreurs);
   });
@@ -289,17 +295,17 @@ void main() {
     final t = Tache(id: 't', titre: 'DM de maths', niveau: Niveau.minimum, dureeMin: 30, echeance: lundi);
     st.donnees.ajouterTache(t);
     await tester.pumpWidget(MaterialApp(home: EcranAujourdhui(stockage: st, jour: lundi)));
-    await tester.tap(find.byTooltip('Minuteur'));
+    await tester.tap(find.byTooltip('Lancer un minuteur'));
     await tester.pumpAndSettle();
     expect(find.text('Temps restant'), findsOneWidget);
-    expect(find.text('sur 30:00'), findsOneWidget);
+    expect(find.text('Prévu : 30:00'), findsOneWidget);
     await tester.tap(find.text('+ 5 min'));
     await tester.pump();
-    expect(find.text('sur 35:00'), findsOneWidget);
+    expect(find.text('Prévu : 35:00'), findsOneWidget);
     await tester.tap(find.text('Pause'));
     await tester.pump();
     expect(find.text('En pause'), findsOneWidget);
-    await tester.tap(find.text('Marquer la tâche faite'));
+    await tester.tap(find.text("C'est fait : cocher la tâche"));
     await tester.pumpAndSettle();
     expect(t.faiteLe(lundi), isTrue);
   });
@@ -317,11 +323,17 @@ void main() {
     final ctrl = d.ajouterControle(m.id, DateTime(2026, 12, 18), [c.id]);
     await tester.pumpWidget(MaterialApp(home: EcranTache(stockage: st, jour: lundi)));
     await tester.enterText(find.byType(TextField).first, 'Réviser');
+    await tester.ensureVisible(find.text('Aucun').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Aucun').first); // chapitre lié
     await tester.pumpAndSettle();
     await tester.tap(find.text('Histoire · Croisades').last);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Appel de 1095'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Appel de 1095'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Aucun').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Aucun').first); // contrôle lié
     await tester.pumpAndSettle();
