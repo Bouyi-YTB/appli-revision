@@ -8,3 +8,4 @@ export 'src/modeles.dart';
 export 'src/donnees.dart';
 export 'src/seance.dart';
 export 'src/bilan.dart';
+export 'src/taches.dart';

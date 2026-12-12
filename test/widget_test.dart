@@ -1,4 +1,6 @@
 import 'package:appli_revision/ecrans/accueil.dart';
+import 'package:appli_revision/ecrans/aujourdhui.dart';
+import 'package:appli_revision/ecrans/tache.dart';
 import 'package:appli_revision/ecrans/chapitre.dart';
 import 'package:appli_revision/stockage/stockage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -154,5 +156,93 @@ void main() {
     await tester.tap(find.byIcon(Icons.visibility_off).first);
     await tester.pumpAndSettle();
     expect(find.text('REPONSE-SECRETE'), findsOneWidget);
+  });
+
+  final lundi = DateTime(2026, 12, 14);
+
+  testWidgets('ajouter une tâche du minimum, puis la cocher', (tester) async {
+    final st = StockageMemoire();
+    await tester.pumpWidget(MaterialApp(home: EcranAujourdhui(stockage: st, jour: lundi)));
+    expect(find.textContaining('Ajoute ta première tâche'), findsOneWidget);
+    await tester.tap(find.text('Tâche'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Sortir les poubelles');
+    await tester.tap(find.text('Minimum du jour'));
+    await tester.tap(find.text('5 min'));
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+
+    final t = st.donnees.taches.single;
+    expect(t.niveau, Niveau.minimum);
+    expect(t.dureeMin, 5);
+    expect(t.lieu, Lieu.partout); // valeur par défaut
+    expect(find.text('Sortir les poubelles'), findsOneWidget);
+    expect(find.textContaining("5 min · Partout · aujourd'hui"), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Marquer faite'));
+    await tester.pumpAndSettle();
+    expect(t.faiteLe(lundi), isTrue);
+    expect(find.text("Fait aujourd'hui (1)"), findsOneWidget);
+    expect(find.text('Minimum du jour fini.'), findsOneWidget);
+  });
+
+  testWidgets('filtre « Où es-tu ? » : une tâche avec l\'ordi passe en pas faisable', (tester) async {
+    final st = StockageMemoire();
+    st.donnees.ajouterTache(Tache(
+        id: 'e', titre: 'Exposé', niveau: Niveau.minimum, lieu: Lieu.avecOrdi, echeance: lundi)
+      ..ilFaut.add('Léo'));
+    await tester.pumpWidget(MaterialApp(home: EcranAujourdhui(stockage: st, jour: lundi)));
+    expect(find.text('Exposé'), findsOneWidget);
+    expect(find.textContaining('il faut : Léo'), findsOneWidget);
+    await tester.tap(find.text('Chez moi'));
+    await tester.pumpAndSettle();
+    expect(st.donnees.reglages.filtreLieu, Lieu.chezMoi);
+    expect(find.text('Pas faisable maintenant (1)'), findsOneWidget);
+    expect(find.text('Exposé'), findsNothing); // replié
+    await tester.tap(find.text('Pas faisable maintenant (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text("Pas faisable : avec l'ordi"), findsOneWidget);
+  });
+
+  testWidgets('versions A et B des options, et morceaux', (tester) async {
+    final st = StockageMemoire();
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    st.donnees.ajouterTache(Tache(id: 'x', titre: 'Ancienne', echeance: lundi)..ilFaut.add('cahier de maths'));
+    await tester.pumpWidget(MaterialApp(home: EcranTache(stockage: st, jour: lundi)));
+    // B par défaut : les options se voient sans rien ouvrir.
+    expect(find.text('Lieu'), findsOneWidget);
+    expect(find.text("Plus d'options"), findsNothing);
+    expect(find.text('cahier de maths'), findsOneWidget); // déjà utilisé : proposé
+
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Version A : options repliées'));
+    await tester.pumpAndSettle();
+    expect(st.donnees.reglages.optionsTache, 'A');
+    expect(find.text("Plus d'options"), findsOneWidget);
+    expect(find.text('Lieu'), findsNothing);
+
+    await tester.tap(find.text("Plus d'options"));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'DM de maths');
+    await tester.tap(find.text('cahier de maths'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Couper en morceaux'));
+    await tester.tap(find.text('Couper en morceaux'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter un morceau'));
+    await tester.pumpAndSettle();
+    final champs = find.widgetWithText(TextField, 'ex. exercices 1 et 2');
+    await tester.enterText(champs.at(0), 'ex. 1 et 2');
+    await tester.enterText(champs.at(1), 'ex. 3');
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+
+    final nouvelles = st.donnees.taches.where((t) => t.id != 'x').toList();
+    expect(nouvelles.map((t) => t.titre), ['DM de maths : ex. 1 et 2', 'DM de maths : ex. 3']);
+    expect(nouvelles.every((t) => t.ilFaut.contains('cahier de maths')), isTrue);
+    expect(nouvelles[0].groupe, nouvelles[1].groupe);
   });
 }

@@ -1,0 +1,464 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:moteur/moteur.dart';
+
+import '../stockage/stockage.dart';
+import 'outils.dart';
+
+class _Morceau {
+  final TextEditingController nom = TextEditingController();
+  Niveau niveau;
+  DateTime echeance;
+  _Morceau(this.niveau, this.echeance);
+}
+
+/// Ajouter ou modifier une tâche.
+///
+/// Seul le titre est obligatoire : le reste a une valeur par défaut, pour
+/// qu'ajouter une tâche prenne 5 secondes. Les options (lieu, échéance,
+/// il faut, morceaux, chapitre, répéter) existent en deux versions à
+/// comparer (demande du 12 déc.) :
+/// - A : repliées sous « Plus d'options » ;
+/// - B : toujours visibles, en plus discret (fond plus sombre, texte plus petit).
+class EcranTache extends StatefulWidget {
+  final Stockage stockage;
+  final String? tacheId;
+
+  /// Pour les tests : le jour d'aujourd'hui.
+  final DateTime? jour;
+
+  const EcranTache({super.key, required this.stockage, this.tacheId, this.jour});
+
+  @override
+  State<EcranTache> createState() => _EcranTacheState();
+}
+
+class _EcranTacheState extends State<EcranTache> {
+  final _titre = TextEditingController();
+  final _nouvelIlFaut = TextEditingController();
+  Niveau _niveau = Niveau.siTemps;
+  int _duree = 15;
+  Lieu _lieu = Lieu.partout;
+  late DateTime _auj;
+  late DateTime _echeance;
+  final List<String> _ilFaut = [];
+  String? _chapitreId;
+  Repetition _repetition = Repetition.jamais;
+  final List<_Morceau> _morceaux = [];
+
+  Tache? get _tache => widget.tacheId == null ? null : widget.stockage.donnees.tache(widget.tacheId!);
+
+  @override
+  void initState() {
+    super.initState();
+    _auj = jourDe(widget.jour ?? DateTime.now());
+    _echeance = _auj;
+    final t = _tache;
+    if (t != null) {
+      _titre.text = t.titre;
+      _niveau = t.niveau;
+      _duree = t.dureeMin;
+      _lieu = t.lieu;
+      _echeance = t.echeance;
+      _ilFaut.addAll(t.ilFaut);
+      _chapitreId = t.chapitreId;
+      _repetition = t.repetition;
+    }
+  }
+
+  @override
+  void dispose() {
+    _titre.dispose();
+    _nouvelIlFaut.dispose();
+    for (final m in _morceaux) {
+      m.nom.dispose();
+    }
+    super.dispose();
+  }
+
+  String get _version => widget.stockage.donnees.reglages.optionsTache;
+
+  Future<void> _enregistrer() async {
+    final titre = _titre.text.trim();
+    if (titre.isEmpty) {
+      message(context, 'Écris un titre.');
+      return;
+    }
+    final t = _tache;
+    final morceaux = [
+      for (final m in _morceaux)
+        if (m.nom.text.trim().isNotEmpty) m,
+    ];
+    await widget.stockage.changer((d) {
+      void remplir(Tache x) {
+        x
+          ..dureeMin = _duree
+          ..lieu = _lieu
+          ..ilFaut = [..._ilFaut]
+          ..chapitreId = _chapitreId
+          ..repetition = _repetition;
+      }
+
+      if (t != null) {
+        t
+          ..titre = titre
+          ..niveau = _niveau
+          ..echeance = jourDe(_echeance);
+        remplir(t);
+      } else if (morceaux.isEmpty) {
+        final x = nouvelleTache(titre, echeance: _echeance)..niveau = _niveau;
+        remplir(x);
+        d.ajouterTache(x);
+      } else {
+        // Un morceau = une tâche, avec son niveau et son échéance.
+        final groupe = nouvelId();
+        for (final m in morceaux) {
+          final x = nouvelleTache('$titre : ${m.nom.text.trim()}', echeance: m.echeance)
+            ..niveau = m.niveau
+            ..groupe = groupe;
+          remplir(x);
+          d.ajouterTache(x);
+        }
+      }
+    });
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _supprimer() async {
+    final t = _tache;
+    if (t == null) return;
+    final ok = await confirmer(context, 'Supprimer « ${t.titre} » ?', 'La tâche sera effacée.');
+    if (!ok) return;
+    await widget.stockage.changer((d) => d.supprimerTache(t.id));
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<DateTime?> _choisirDate(DateTime depart) => showDatePicker(
+        context: context,
+        initialDate: depart.isBefore(_auj) ? _auj : depart,
+        firstDate: _auj,
+        lastDate: _auj.add(const Duration(days: 365)),
+      );
+
+  void _ajouterIlFaut(String texte) {
+    final x = texte.trim();
+    if (x.isEmpty) return;
+    setState(() {
+      if (!_ilFaut.contains(x)) _ilFaut.add(x);
+      _nouvelIlFaut.clear();
+    });
+  }
+
+  // ---------- Affichage ----------
+
+  @override
+  Widget build(BuildContext context) {
+    final edition = _tache != null;
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: Text(edition ? 'Modifier' : 'Nouvelle tâche'),
+        actions: [
+          FilledButton(
+            onPressed: _enregistrer,
+            style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 14)),
+            child: const Text('Enregistrer'),
+          ),
+          PopupMenuButton<String>(
+            onSelected: (v) async {
+              if (v == 'supprimer') {
+                await _supprimer();
+              } else {
+                await widget.stockage.changer((d) => d.reglages.optionsTache = v);
+                setState(() {});
+              }
+            },
+            itemBuilder: (_) => [
+              CheckedPopupMenuItem(
+                  value: 'A', checked: _version == 'A', child: const Text('Version A : options repliées')),
+              CheckedPopupMenuItem(
+                  value: 'B',
+                  checked: _version == 'B',
+                  child: const Text('Version B : options visibles, plus discrètes')),
+              if (edition) const PopupMenuItem(value: 'supprimer', child: Text('Supprimer la tâche')),
+            ],
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 32),
+        children: [
+          _etiquette(context, 'Titre (obligatoire)'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextField(
+              controller: _titre,
+              autofocus: !edition,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                  hintText: 'ex. DM de maths', border: OutlineInputBorder()),
+            ),
+          ),
+          _etiquette(context, 'Niveau'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SegmentedButton<Niveau>(
+              showSelectedIcon: false,
+              segments: [
+                for (final n in Niveau.values) ButtonSegment(value: n, label: Text(n.libelle)),
+              ],
+              selected: {_niveau},
+              onSelectionChanged: (s) => setState(() => _niveau = s.first),
+            ),
+          ),
+          _etiquette(context, 'Durée'),
+          _rangee([
+            for (final m in dureesProposees)
+              ChoiceChip(
+                label: Text(m == dureePlus ? 'Plus' : texteDuree(m)),
+                selected: _duree == m,
+                onSelected: (_) => setState(() => _duree = m),
+              ),
+          ]),
+          const SizedBox(height: 16),
+          if (_version == 'A') _versionA(context) else _versionB(context),
+        ],
+      ),
+    );
+  }
+
+  /// A : un bloc replié qui résume ce qui est choisi.
+  Widget _versionA(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Card.filled(
+          clipBehavior: Clip.antiAlias,
+          child: ExpansionTile(
+            title: const Text("Plus d'options"),
+            subtitle: Text(_resume(), maxLines: 2, overflow: TextOverflow.ellipsis),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            childrenPadding: const EdgeInsets.only(bottom: 12),
+            expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+            expandedAlignment: Alignment.centerLeft,
+            children: _options(context, discret: false),
+          ),
+        ),
+      );
+
+  /// B : toujours visible, sur un fond plus sombre, texte plus petit.
+  Widget _versionB(BuildContext context) => Container(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        padding: const EdgeInsets.only(top: 4, bottom: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _options(context, discret: true),
+        ),
+      );
+
+  String _resume() {
+    final morceaux = <String>[_lieu.libelle, _texteEcheance(_echeance)];
+    if (_ilFaut.isNotEmpty) morceaux.add('il faut : ${_ilFaut.join(', ')}');
+    if (_chapitreId != null) morceaux.add('chapitre lié');
+    if (_repetition != Repetition.jamais) morceaux.add(_texteRepetition(_repetition).toLowerCase());
+    if (_morceaux.isNotEmpty) morceaux.add('${_morceaux.length} morceau(x)');
+    return morceaux.join(' · ');
+  }
+
+  String _texteEcheance(DateTime e) {
+    final n = jourDe(e).difference(_auj).inDays;
+    if (n == 0) return "Aujourd'hui";
+    if (n == 1) return 'Demain';
+    return texteDateCourte(e);
+  }
+
+  String _texteRepetition(Repetition r) {
+    const jours = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+    return r == Repetition.chaqueSemaine ? 'Chaque ${jours[_echeance.weekday - 1]}' : r.libelle;
+  }
+
+  List<Widget> _options(BuildContext context, {required bool discret}) {
+    final d = widget.stockage.donnees;
+    final compact = discret ? VisualDensity.compact : VisualDensity.standard;
+    Widget lab(String t) => _etiquette(context, t, petit: discret);
+    final demain = _auj.add(const Duration(days: 1));
+    final autreDate = jourDe(_echeance) != _auj && jourDe(_echeance) != demain;
+    final suggestions = [
+      for (final x in d.choixIlFaut())
+        if (!_ilFaut.contains(x)) x,
+    ].take(8);
+    final chapitres = [
+      for (final m in d.matieres)
+        for (final c in d.chapitresDe(m.id)) (c.id, '${m.nom} · ${c.titre}'),
+    ];
+    return [
+      lab('Lieu'),
+      _rangee([
+        for (final l in Lieu.values)
+          ChoiceChip(
+            visualDensity: compact,
+            label: Text(l.libelle),
+            selected: _lieu == l,
+            onSelected: (_) => setState(() => _lieu = l),
+          ),
+      ]),
+      lab('Échéance'),
+      _rangee([
+        ChoiceChip(
+          visualDensity: compact,
+          label: const Text("Aujourd'hui"),
+          selected: jourDe(_echeance) == _auj,
+          onSelected: (_) => setState(() => _echeance = _auj),
+        ),
+        ChoiceChip(
+          visualDensity: compact,
+          label: const Text('Demain'),
+          selected: jourDe(_echeance) == demain,
+          onSelected: (_) => setState(() => _echeance = demain),
+        ),
+        ChoiceChip(
+          visualDensity: compact,
+          label: Text(autreDate ? texteDateCourte(_echeance) : 'Une date…'),
+          selected: autreDate,
+          onSelected: (_) async {
+            final r = await _choisirDate(_echeance);
+            if (r != null) setState(() => _echeance = r);
+          },
+        ),
+      ]),
+      lab('Il faut'),
+      _rangee([
+        for (final x in _ilFaut)
+          InputChip(
+            visualDensity: compact,
+            label: Text(x),
+            selected: true,
+            showCheckmark: false,
+            onDeleted: () => setState(() => _ilFaut.remove(x)),
+          ),
+        for (final x in suggestions)
+          ActionChip(visualDensity: compact, label: Text(x), onPressed: () => _ajouterIlFaut(x)),
+      ]),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: TextField(
+          controller: _nouvelIlFaut,
+          textCapitalization: TextCapitalization.sentences,
+          onSubmitted: _ajouterIlFaut,
+          style: discret ? const TextStyle(fontSize: 14) : null,
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: 'Un objet ou un ami (écrire ou dicter)',
+            border: const OutlineInputBorder(),
+            suffixIcon: IconButton(
+              tooltip: 'Ajouter',
+              icon: const Icon(Icons.add),
+              onPressed: () => _ajouterIlFaut(_nouvelIlFaut.text),
+            ),
+          ),
+        ),
+      ),
+      if (_tache == null) ..._partieMorceaux(context, discret: discret),
+      lab('Chapitre lié'),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: DropdownButton<String?>(
+          isExpanded: true,
+          value: chapitres.any((c) => c.$1 == _chapitreId) ? _chapitreId : null,
+          style: discret
+              ? Theme.of(context).textTheme.bodyMedium
+              : Theme.of(context).textTheme.bodyLarge,
+          items: [
+            const DropdownMenuItem(value: null, child: Text('Aucun')),
+            for (final c in chapitres) DropdownMenuItem(value: c.$1, child: Text(c.$2)),
+          ],
+          onChanged: (v) => setState(() => _chapitreId = v),
+        ),
+      ),
+      lab('Répéter'),
+      _rangee([
+        for (final r in Repetition.values)
+          ChoiceChip(
+            visualDensity: compact,
+            label: Text(_texteRepetition(r)),
+            selected: _repetition == r,
+            onSelected: (_) => setState(() => _repetition = r),
+          ),
+      ]),
+    ];
+  }
+
+  List<Widget> _partieMorceaux(BuildContext context, {required bool discret}) => [
+        _etiquette(context, 'Morceaux', petit: discret),
+        for (final m in _morceaux)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextField(
+                        controller: m.nom,
+                        style: discret ? const TextStyle(fontSize: 14) : null,
+                        decoration: const InputDecoration(
+                            isDense: true, hintText: 'ex. exercices 1 et 2'),
+                      ),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final n in Niveau.values)
+                            ChoiceChip(
+                              visualDensity: VisualDensity.compact,
+                              label: Text(n == Niveau.minimum ? 'Minimum' : n.libelle),
+                              selected: m.niveau == n,
+                              onSelected: (_) => setState(() => m.niveau = n),
+                            ),
+                          ActionChip(
+                            visualDensity: VisualDensity.compact,
+                            avatar: const Icon(Icons.event, size: 16),
+                            label: Text(_texteEcheance(m.echeance)),
+                            onPressed: () async {
+                              final r = await _choisirDate(m.echeance);
+                              if (r != null) setState(() => m.echeance = r);
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Retirer ce morceau',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => setState(() => _morceaux.remove(m)),
+                ),
+              ],
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              icon: const Icon(Icons.content_cut, size: 18),
+              label: Text(_morceaux.isEmpty ? 'Couper en morceaux' : 'Ajouter un morceau'),
+              onPressed: () => setState(() => _morceaux.add(_Morceau(_niveau, _echeance))),
+            ),
+          ),
+        ),
+      ];
+
+  Widget _etiquette(BuildContext context, String texte, {bool petit = false}) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+        child: Text(texte,
+            style: (petit
+                    ? Theme.of(context).textTheme.labelMedium
+                    : Theme.of(context).textTheme.labelLarge)
+                ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      );
+
+  Widget _rangee(List<Widget> enfants) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Wrap(spacing: 8, runSpacing: 4, children: enfants),
+      );
+}

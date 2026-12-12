@@ -1,0 +1,258 @@
+import 'modeles.dart';
+
+/// Deux niveaux de priorité (demande du 9 déc.).
+enum Niveau {
+  minimum('Minimum du jour'),
+  siTemps("Si j'ai le temps");
+
+  final String libelle;
+  const Niveau(this.libelle);
+}
+
+/// Où la tâche peut se faire. Les lieux s'emboîtent : ce qui se fait
+/// « partout » se fait aussi chez toi, et chez toi avec l'ordi.
+enum Lieu {
+  partout('Partout'),
+  chezMoi('Chez moi'),
+  avecOrdi("Avec l'ordi");
+
+  final String libelle;
+  const Lieu(this.libelle);
+}
+
+enum Repetition {
+  jamais('Jamais'),
+  chaqueJour('Chaque jour'),
+  chaqueSemaine('Chaque semaine');
+
+  final String libelle;
+  const Repetition(this.libelle);
+}
+
+/// Durées proposées, en minutes. 120 veut dire « Plus » (plus d'une heure).
+const dureesProposees = [5, 15, 30, 60, 120];
+const dureePlus = 120;
+
+/// Une tâche (« sortir les poubelles », « DM de maths »).
+class Tache {
+  final String id;
+  String titre;
+  Niveau niveau;
+  int dureeMin;
+  Lieu lieu;
+
+  /// Ce dont la tâche a besoin : un objet (« cahier de maths ») ou une
+  /// personne (« Léo »). Demande du 12 déc.
+  List<String> ilFaut;
+
+  /// Jour de l'échéance. Pour une tâche répétée : le premier jour.
+  DateTime echeance;
+
+  /// Chapitre à réviser : la tâche propose « Lancer le test ».
+  String? chapitreId;
+
+  Repetition repetition;
+
+  /// Les morceaux d'une même tâche partagent ce groupe.
+  String? groupe;
+
+  final DateTime creeLe;
+
+  /// Jours où la tâche a été faite. Une tâche non répétée en a au plus un.
+  final List<DateTime> faites;
+
+  Tache({
+    required this.id,
+    required this.titre,
+    this.niveau = Niveau.siTemps,
+    this.dureeMin = 15,
+    this.lieu = Lieu.partout,
+    List<String>? ilFaut,
+    required DateTime echeance,
+    this.chapitreId,
+    this.repetition = Repetition.jamais,
+    this.groupe,
+    DateTime? creeLe,
+    List<DateTime>? faites,
+  })  : ilFaut = ilFaut ?? [],
+        echeance = jourDe(echeance),
+        creeLe = creeLe ?? DateTime.now(),
+        faites = faites ?? [];
+
+  bool get repetee => repetition != Repetition.jamais;
+
+  /// Faite pour ce jour-là (tâche répétée) ou faite tout court.
+  bool faiteLe(DateTime jour) {
+    if (!repetee) return faites.isNotEmpty;
+    final j = jourDe(jour);
+    return faites.any((f) => f == j);
+  }
+
+  /// Date à laquelle une tâche non répétée a été faite (ou null).
+  DateTime? get faiteLeJour => !repetee && faites.isNotEmpty ? faites.first : null;
+
+  void cocher(DateTime jour, bool fait) {
+    final j = jourDe(jour);
+    if (!repetee) {
+      faites.clear();
+      if (fait) faites.add(j);
+      return;
+    }
+    faites.removeWhere((f) => f == j);
+    if (fait) faites.add(j);
+  }
+
+  /// La tâche concerne-t-elle ce jour ?
+  /// - non répétée : tant qu'elle n'est pas faite, ou si elle a été faite ce jour-là ;
+  /// - chaque jour : à partir de son premier jour ;
+  /// - chaque semaine : le même jour de la semaine que son premier jour.
+  bool concerne(DateTime jour) {
+    final j = jourDe(jour);
+    switch (repetition) {
+      case Repetition.jamais:
+        final f = faiteLeJour;
+        return f == null || f == j;
+      case Repetition.chaqueJour:
+        return !j.isBefore(echeance);
+      case Repetition.chaqueSemaine:
+        return !j.isBefore(echeance) && j.weekday == echeance.weekday;
+    }
+  }
+
+  /// Faisable là où tu es et dans le temps que tu as ?
+  /// [ou] ou [minutes] à null : pas de filtre.
+  bool faisable(Lieu? ou, int? minutes) {
+    if (ou != null && lieu.index > ou.index) return false;
+    if (minutes != null && dureeMin > minutes) return false;
+    return true;
+  }
+
+  /// Pourquoi elle n'est pas faisable maintenant (texte court), ou null.
+  String? raisonPasFaisable(Lieu? ou, int? minutes) {
+    final raisons = [
+      if (ou != null && lieu.index > ou.index) lieu.libelle.toLowerCase(),
+      if (minutes != null && dureeMin > minutes) texteDuree(dureeMin),
+    ];
+    return raisons.isEmpty ? null : raisons.join(', ');
+  }
+
+  Map<String, dynamic> versJson() => {
+        'id': id,
+        'titre': titre,
+        'niveau': niveau.name,
+        'dureeMin': dureeMin,
+        'lieu': lieu.name,
+        if (ilFaut.isNotEmpty) 'ilFaut': ilFaut,
+        'echeance': echeance.toIso8601String(),
+        if (chapitreId != null) 'chapitreId': chapitreId,
+        'repetition': repetition.name,
+        if (groupe != null) 'groupe': groupe,
+        'creeLe': creeLe.toIso8601String(),
+        if (faites.isNotEmpty) 'faites': faites.map((f) => f.toIso8601String()).toList(),
+      };
+
+  factory Tache.depuisJson(Map<String, dynamic> j) => Tache(
+        id: j['id'] as String,
+        titre: j['titre'] as String,
+        niveau: Niveau.values.byName(j['niveau'] as String),
+        dureeMin: j['dureeMin'] as int,
+        lieu: Lieu.values.byName(j['lieu'] as String),
+        ilFaut: [for (final x in (j['ilFaut'] as List?) ?? const []) x as String],
+        echeance: DateTime.parse(j['echeance'] as String),
+        chapitreId: j['chapitreId'] as String?,
+        repetition: Repetition.values.byName(j['repetition'] as String? ?? 'jamais'),
+        groupe: j['groupe'] as String?,
+        creeLe: DateTime.parse(j['creeLe'] as String),
+        faites: [for (final f in (j['faites'] as List?) ?? const []) DateTime.parse(f as String)],
+      );
+}
+
+/// « 5 min », « 1 h », « plus d'1 h ».
+String texteDuree(int minutes) {
+  if (minutes >= dureePlus) return "plus d'1 h";
+  if (minutes >= 60 && minutes % 60 == 0) return '${minutes ~/ 60} h';
+  return '$minutes min';
+}
+
+DateTime jourDe(DateTime d) => DateTime(d.year, d.month, d.day);
+
+/// Ce que montre l'écran « Aujourd'hui ».
+class Journee {
+  /// Minimum du jour, faisable maintenant, pas encore fait.
+  final List<Tache> minimum;
+
+  /// Si j'ai le temps, faisable maintenant, pas encore fait.
+  final List<Tache> siTemps;
+
+  /// Pas fait, mais pas faisable là où tu es ou dans le temps que tu as.
+  final List<Tache> pasFaisable;
+
+  /// Fait aujourd'hui (pour pouvoir décocher).
+  final List<Tache> faites;
+
+  const Journee(this.minimum, this.siTemps, this.pasFaisable, this.faites);
+
+  /// Tout le minimum du jour est fait, même celui pas faisable maintenant.
+  bool get minimumFini =>
+      minimum.isEmpty && !pasFaisable.any((t) => t.niveau == Niveau.minimum);
+}
+
+/// Range les tâches d'un jour. Dans chaque bloc, l'échéance la plus proche
+/// d'abord, puis la plus ancienne créée.
+Journee journee(Iterable<Tache> taches, DateTime jour, {Lieu? ou, int? minutes}) {
+  final minimum = <Tache>[], siTemps = <Tache>[], pasFaisable = <Tache>[], faites = <Tache>[];
+  for (final t in taches) {
+    if (!t.concerne(jour)) continue;
+    if (t.faiteLe(jour)) {
+      faites.add(t);
+    } else if (!t.faisable(ou, minutes)) {
+      pasFaisable.add(t);
+    } else if (t.niveau == Niveau.minimum) {
+      minimum.add(t);
+    } else {
+      siTemps.add(t);
+    }
+  }
+  int ordre(Tache a, Tache b) {
+    final ea = a.repetee ? jourDe(jour) : a.echeance;
+    final eb = b.repetee ? jourDe(jour) : b.echeance;
+    final c = ea.compareTo(eb);
+    return c != 0 ? c : a.creeLe.compareTo(b.creeLe);
+  }
+
+  for (final l in [minimum, siTemps, pasFaisable, faites]) {
+    l.sort(ordre);
+  }
+  return Journee(minimum, siTemps, pasFaisable, faites);
+}
+
+/// Réglages de l'appli, gardés avec les données.
+class Reglages {
+  /// Écran Nouvelle tâche : 'A' = options repliées, 'B' = visibles en plus
+  /// discret. À comparer en vrai (demande du 12 déc.).
+  String optionsTache;
+
+  /// Dernier filtre choisi sur « Aujourd'hui » (null = pas de filtre).
+  Lieu? filtreLieu;
+  int? filtreMinutes;
+
+  Reglages({this.optionsTache = 'B', this.filtreLieu, this.filtreMinutes});
+
+  Map<String, dynamic> versJson() => {
+        'optionsTache': optionsTache,
+        if (filtreLieu != null) 'filtreLieu': filtreLieu!.name,
+        if (filtreMinutes != null) 'filtreMinutes': filtreMinutes,
+      };
+
+  factory Reglages.depuisJson(Map<String, dynamic>? j) => j == null
+      ? Reglages()
+      : Reglages(
+          optionsTache: j['optionsTache'] as String? ?? 'B',
+          filtreLieu: j['filtreLieu'] == null ? null : Lieu.values.byName(j['filtreLieu'] as String),
+          filtreMinutes: j['filtreMinutes'] as int?,
+        );
+}
+
+/// Crée une tâche avec un nouvel identifiant.
+Tache nouvelleTache(String titre, {required DateTime echeance}) =>
+    Tache(id: nouvelId(), titre: titre.trim(), echeance: echeance);

@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moteur/moteur.dart';
 
 import '../stockage/stockage.dart';
-import 'maj.dart';
+import 'bandeaux.dart';
 import 'matiere.dart';
 import 'outils.dart';
 
@@ -34,30 +34,6 @@ class EcranAccueil extends StatelessWidget {
     await stockage.changer((d) => d.ajouterMatiere(r[0], objectif: objectif, coefficient: coef));
   }
 
-  Future<void> _importer(BuildContext context) async {
-    try {
-      final nouvelles = await stockage.lireSauvegarde();
-      if (nouvelles == null || !context.mounted) return;
-      final ok = await confirmer(
-        context,
-        'Remplacer tes données ?',
-        'La sauvegarde contient ${nouvelles.matieres.length} matière(s), '
-            '${nouvelles.questions.length} question(s) et ${nouvelles.essais.length} réponse(s). '
-            'Tout ce qui est dans l\'appli maintenant sera remplacé '
-            '(une copie est gardée sur le téléphone). Exporte d\'abord si tu veux en être sûr.',
-        bouton: 'Remplacer',
-      );
-      if (ok) {
-        await stockage.remplacerPar(nouvelles);
-        if (context.mounted) message(context, 'Sauvegarde importée.');
-      }
-    } on FormatException catch (e) {
-      if (context.mounted) message(context, e.message);
-    } catch (e) {
-      if (context.mounted) message(context, 'Import impossible : $e');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -67,25 +43,7 @@ class EcranAccueil extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(
             title: const Text('Mes matières'),
-            actions: [
-              PopupMenuButton<String>(
-                onSelected: (v) async {
-                  if (v == 'exporter') {
-                    await stockage.exporter();
-                  } else if (v == 'importer') {
-                    await _importer(context);
-                  } else if (v == 'maj' && context.mounted) {
-                    await Navigator.push(
-                        context, MaterialPageRoute(builder: (_) => const EcranMiseAJour()));
-                  }
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'exporter', child: Text('Exporter une sauvegarde')),
-                  PopupMenuItem(value: 'importer', child: Text('Importer une sauvegarde')),
-                  PopupMenuItem(value: 'maj', child: Text('Mettre à jour l\'appli')),
-                ],
-              ),
-            ],
+            actions: [MenuSauvegarde(stockage: stockage)],
           ),
           floatingActionButton: FloatingActionButton.extended(
             onPressed: () => _ajouterMatiere(context),
@@ -94,43 +52,7 @@ class EcranAccueil extends StatelessWidget {
           ),
           body: Column(
             children: [
-              if (stockage.erreurChargement != null)
-                MaterialBanner(
-                  content: Text('Tes données n\'ont pas pu être lues, rien n\'est enregistré '
-                      'pour ne pas les écraser. Importe une sauvegarde. (${stockage.erreurChargement})'),
-                  actions: [
-                    TextButton(onPressed: () => _importer(context), child: const Text('Importer')),
-                  ],
-                ),
-              if (stockage.majDispo != null)
-                MaterialBanner(
-                  content: Text('Nouvelle version de l\'appli : ${stockage.majDispo!.nom}.'),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.push(
-                          context, MaterialPageRoute(builder: (_) => const EcranMiseAJour())),
-                      child: const Text('Mettre à jour'),
-                    ),
-                  ],
-                ),
-              if (stockage.erreurEcriture != null)
-                MaterialBanner(
-                  content: Text('Enregistrement impossible sur le téléphone : '
-                      'exporte une sauvegarde tout de suite. (${stockage.erreurEcriture})'),
-                  actions: [
-                    TextButton(onPressed: stockage.exporter, child: const Text('Exporter')),
-                  ],
-                ),
-              if (stockage.erreurChargement == null && stockage.sauvegardeConseillee)
-                MaterialBanner(
-                  content: Text(d.dernierExport == null
-                      ? 'Tu n\'as jamais exporté de sauvegarde. Si tu perds ou changes de téléphone, '
-                          'tout serait perdu.'
-                      : 'Dernière sauvegarde exportée ${texteDans(d.dernierExport!)}.'),
-                  actions: [
-                    TextButton(onPressed: stockage.exporter, child: const Text('Exporter')),
-                  ],
-                ),
+              Bandeaux(stockage: stockage),
               Expanded(
                 child: d.matieres.isEmpty
                     ? const Center(

@@ -1,13 +1,15 @@
 import 'dart:convert';
 
 import 'modeles.dart';
+import 'taches.dart';
 
 /// Toutes les données de l'élève. Elles tiennent dans un seul fichier JSON,
 /// qu'on peut exporter et réimporter (sauvegarde).
 class Donnees {
   /// 2 : notions, contrôles, coefficient et limite du rouge.
   /// 3 : feuilles blanches, cause des erreurs.
-  static const versionFormat = 3;
+  /// 4 : tâches et réglages.
+  static const versionFormat = 4;
 
   final List<Matiere> matieres;
   final List<Chapitre> chapitres;
@@ -16,6 +18,8 @@ class Donnees {
   final List<Essai> _essais;
   final List<Controle> controles;
   final List<FeuilleBlanche> _feuilles;
+  final List<Tache> taches;
+  Reglages reglages;
 
   /// Date du dernier export, pour rappeler de faire une sauvegarde.
   DateTime? dernierExport;
@@ -28,6 +32,8 @@ class Donnees {
     List<Essai>? essais,
     List<Controle>? controles,
     List<FeuilleBlanche>? feuilles,
+    List<Tache>? taches,
+    Reglages? reglages,
     this.dernierExport,
   })  : matieres = matieres ?? [],
         chapitres = chapitres ?? [],
@@ -35,12 +41,14 @@ class Donnees {
         questions = questions ?? [],
         _essais = essais ?? [],
         controles = controles ?? [],
-        _feuilles = feuilles ?? [];
+        _feuilles = feuilles ?? [],
+        taches = taches ?? [],
+        reglages = reglages ?? Reglages();
 
   /// Le journal, en lecture seule.
   List<Essai> get essais => List.unmodifiable(_essais);
 
-  bool get estVide => matieres.isEmpty;
+  bool get estVide => matieres.isEmpty && taches.isEmpty;
 
   // ---------- Matières ----------
 
@@ -84,6 +92,9 @@ class Donnees {
     _feuilles.removeWhere((f) => f.chapitreId == id);
     for (final c in controles) {
       c.chapitreIds.remove(id);
+    }
+    for (final t in taches.where((t) => t.chapitreId == id)) {
+      t.chapitreId = null;
     }
   }
 
@@ -233,6 +244,25 @@ class Donnees {
     return null;
   }
 
+  // ---------- Tâches ----------
+
+  void ajouterTache(Tache t) => taches.add(t);
+
+  Tache? tache(String id) => _trouver(taches, (t) => t.id == id);
+
+  void supprimerTache(String id) => taches.removeWhere((t) => t.id == id);
+
+  /// Ce qui a déjà servi dans « Il faut », du plus utilisé au moins utilisé.
+  List<String> choixIlFaut() {
+    final compte = <String, int>{};
+    for (final t in taches) {
+      for (final x in t.ilFaut) {
+        compte[x] = (compte[x] ?? 0) + 1;
+      }
+    }
+    return compte.keys.toList()..sort((a, b) => compte[b]!.compareTo(compte[a]!));
+  }
+
   // ---------- Fichier ----------
 
   Map<String, dynamic> versJson() => {
@@ -247,6 +277,8 @@ class Donnees {
         'essais': _essais.map((e) => e.versJson()).toList(),
         'controles': controles.map((c) => c.versJson()).toList(),
         'feuilles': _feuilles.map((f) => f.versJson()).toList(),
+        'taches': taches.map((t) => t.versJson()).toList(),
+        'reglages': reglages.versJson(),
       };
 
   String versTexte() => const JsonEncoder.withIndent(' ').convert(versJson());
@@ -309,6 +341,8 @@ class Donnees {
       essais: essais,
       controles: controles,
       feuilles: liste('feuilles', FeuilleBlanche.depuisJson),
+      taches: liste('taches', Tache.depuisJson),
+      reglages: Reglages.depuisJson(j['reglages'] as Map<String, dynamic>?),
       dernierExport:
           j['dernierExport'] == null ? null : DateTime.parse(j['dernierExport'] as String),
     );

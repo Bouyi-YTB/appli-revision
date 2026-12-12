@@ -1,0 +1,140 @@
+import 'package:moteur/moteur.dart';
+import 'package:test/test.dart';
+
+void main() {
+  final lundi = DateTime(2026, 12, 14);
+  final mardi = DateTime(2026, 12, 15);
+  final mercredi = DateTime(2026, 12, 16);
+
+  Tache t(String titre,
+          {Niveau niveau = Niveau.siTemps,
+          int duree = 15,
+          Lieu lieu = Lieu.partout,
+          DateTime? echeance,
+          Repetition rep = Repetition.jamais}) =>
+      Tache(
+          id: titre,
+          titre: titre,
+          niveau: niveau,
+          dureeMin: duree,
+          lieu: lieu,
+          echeance: echeance ?? lundi,
+          repetition: rep);
+
+  test('valeurs par défaut : si j\'ai le temps, 15 min, partout, jamais', () {
+    final x = nouvelleTache('  DM  ', echeance: DateTime(2026, 12, 14, 17, 30));
+    expect(x.titre, 'DM');
+    expect(x.niveau, Niveau.siTemps);
+    expect(x.dureeMin, 15);
+    expect(x.lieu, Lieu.partout);
+    expect(x.repetition, Repetition.jamais);
+    expect(x.echeance, lundi); // l'heure est retirée
+  });
+
+  test('filtre lieu : les lieux s\'emboîtent', () {
+    final partout = t('a'), maison = t('b', lieu: Lieu.chezMoi), ordi = t('c', lieu: Lieu.avecOrdi);
+    expect([partout, maison, ordi].map((x) => x.faisable(Lieu.partout, null)), [true, false, false]);
+    expect([partout, maison, ordi].map((x) => x.faisable(Lieu.chezMoi, null)), [true, true, false]);
+    expect([partout, maison, ordi].map((x) => x.faisable(Lieu.avecOrdi, null)), [true, true, true]);
+    expect([partout, maison, ordi].map((x) => x.faisable(null, null)), [true, true, true]);
+  });
+
+  test('filtre temps et raison affichée', () {
+    final long = t('exposé', duree: 60, lieu: Lieu.avecOrdi);
+    expect(long.faisable(null, 30), isFalse);
+    expect(long.faisable(null, 60), isTrue);
+    expect(long.raisonPasFaisable(Lieu.chezMoi, 30), "avec l'ordi, 1 h");
+    expect(long.raisonPasFaisable(null, null), isNull);
+    expect(texteDuree(dureePlus), "plus d'1 h");
+  });
+
+  test('journée : blocs, ordre par échéance, minimum fini', () {
+    final dm = t('DM', niveau: Niveau.minimum, echeance: mardi);
+    final poubelles = t('Poubelles', niveau: Niveau.minimum, echeance: lundi);
+    final lecture = t('Lecture');
+    final ordi = t('Exposé', niveau: Niveau.minimum, lieu: Lieu.avecOrdi);
+    var j = journee([dm, poubelles, lecture, ordi], lundi, ou: Lieu.chezMoi);
+    expect(j.minimum.map((x) => x.titre), ['Poubelles', 'DM']);
+    expect(j.siTemps.map((x) => x.titre), ['Lecture']);
+    expect(j.pasFaisable.map((x) => x.titre), ['Exposé']);
+    expect(j.minimumFini, isFalse);
+
+    dm.cocher(lundi, true);
+    poubelles.cocher(lundi, true);
+    j = journee([dm, poubelles, lecture, ordi], lundi, ou: Lieu.chezMoi);
+    expect(j.faites.length, 2);
+    // L'exposé (minimum) n'est pas faisable ici, mais pas fait non plus.
+    expect(j.minimumFini, isFalse);
+    ordi.cocher(lundi, true);
+    expect(journee([dm, poubelles, lecture, ordi], lundi).minimumFini, isTrue);
+
+    // Le lendemain, les tâches faites hier ne s'affichent plus du tout.
+    final demain = journee([dm, poubelles, lecture, ordi], mardi);
+    expect(demain.faites, isEmpty);
+    expect(demain.siTemps.map((x) => x.titre), ['Lecture']);
+  });
+
+  test('décocher remet la tâche dans sa liste', () {
+    final x = t('DM', niveau: Niveau.minimum);
+    x.cocher(lundi, true);
+    x.cocher(lundi, false);
+    expect(journee([x], lundi).minimum, [x]);
+  });
+
+  test('répétition : chaque jour et chaque semaine', () {
+    final chaqueJour = t('Vocabulaire', rep: Repetition.chaqueJour, echeance: mardi);
+    expect(chaqueJour.concerne(lundi), isFalse); // pas avant le premier jour
+    expect(chaqueJour.concerne(mercredi), isTrue);
+    chaqueJour.cocher(mardi, true);
+    expect(chaqueJour.faiteLe(mardi), isTrue);
+    expect(chaqueJour.faiteLe(mercredi), isFalse); // à refaire le lendemain
+
+    final mardis = t('Poubelles', rep: Repetition.chaqueSemaine, echeance: mardi);
+    expect(mardis.concerne(mardi), isTrue);
+    expect(mardis.concerne(mercredi), isFalse);
+    expect(mardis.concerne(mardi.add(const Duration(days: 7))), isTrue);
+  });
+
+  test('il faut : choix déjà utilisés, du plus fréquent au moins fréquent', () {
+    final d = Donnees();
+    d.ajouterTache(t('a')..ilFaut.addAll(['ordinateur', 'Léo']));
+    d.ajouterTache(t('b')..ilFaut.add('ordinateur'));
+    expect(d.choixIlFaut(), ['ordinateur', 'Léo']);
+  });
+
+  test('sauvegarde : tâches et réglages gardés, version 3 lue sans tâches', () {
+    final d = Donnees();
+    final m = d.ajouterMatiere('Histoire');
+    final c = d.ajouterChapitre(m.id, 'Croisades');
+    final x = t('Réviser', niveau: Niveau.minimum, duree: 30, lieu: Lieu.chezMoi, rep: Repetition.chaqueSemaine)
+      ..ilFaut.add('cahier d\'histoire')
+      ..chapitreId = c.id
+      ..groupe = 'g1';
+    x.cocher(lundi, true);
+    d.ajouterTache(x);
+    d.reglages
+      ..optionsTache = 'A'
+      ..filtreLieu = Lieu.chezMoi
+      ..filtreMinutes = 30;
+    final d2 = Donnees.depuisTexte(d.versTexte());
+    final y = d2.taches.single;
+    expect(y.versJson(), x.versJson());
+    expect(d2.reglages.optionsTache, 'A');
+    expect(d2.reglages.filtreLieu, Lieu.chezMoi);
+    expect(d2.reglages.filtreMinutes, 30);
+
+    final v3 = '{"format":"appli-revision","version":3,"matieres":[]}';
+    final d3 = Donnees.depuisTexte(v3);
+    expect(d3.taches, isEmpty);
+    expect(d3.reglages.optionsTache, 'B');
+  });
+
+  test('supprimer un chapitre détache les tâches liées', () {
+    final d = Donnees();
+    final m = d.ajouterMatiere('Histoire');
+    final c = d.ajouterChapitre(m.id, 'Croisades');
+    d.ajouterTache(t('Réviser')..chapitreId = c.id);
+    d.supprimerChapitre(c.id);
+    expect(d.taches.single.chapitreId, isNull);
+  });
+}
