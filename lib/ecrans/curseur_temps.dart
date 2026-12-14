@@ -87,14 +87,6 @@ class _CurseurTempsState extends State<CurseurTemps> {
             },
             onChangeEnd: (v) => widget.aLaFin?.call(_minutes(v.round())),
           ),
-          // Les deux bouts, pour savoir jusqu'où va le curseur sans le bouger.
-          Row(
-            children: [
-              Text(texteDuree(paliersMinutes.first), style: TextStyle(fontSize: 12, color: gris)),
-              const Spacer(),
-              Text(_texte(_dernier), style: TextStyle(fontSize: 12, color: gris)),
-            ],
-          ),
         ],
       ),
     );

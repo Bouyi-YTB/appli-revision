@@ -159,7 +159,7 @@ class _EcranMinuteurState extends State<EcranMinuteur> {
                   onPressed: _marquerFaite,
                   child: const Padding(
                     padding: EdgeInsets.all(12),
-                    child: Text("C'est fait : cocher la tâche"),
+                    child: Text('Tâche faite'),
                   ),
                 ),
               ),

@@ -46,16 +46,16 @@ class EcranAujourdhui extends StatelessWidget {
             title: const Text("Aujourd'hui"),
             actions: [MenuSauvegarde(stockage: stockage)],
           ),
-          floatingActionButton: FloatingActionButton.extended(
+          floatingActionButton: FloatingActionButton(
+            tooltip: 'Ajouter une tâche',
             onPressed: () => _ouvrir(context),
-            icon: const Icon(Icons.add),
-            label: const Text('Ajouter une tâche'),
+            child: const Icon(Icons.add),
           ),
           body: ListView(
             padding: const EdgeInsets.only(bottom: 96),
             children: [
               Bandeaux(stockage: stockage),
-              _titreFiltre(context, 'Où es-tu en ce moment ?'),
+              _titreFiltre(context, 'Où es-tu ?'),
               _chips<Lieu>(
                 context,
                 valeurs: Lieu.values,
@@ -65,18 +65,10 @@ class EcranAujourdhui extends StatelessWidget {
               ),
               // Enregistré quand le doigt se lève : un seul enregistrement par geste.
               CurseurTemps(
-                titre: 'Combien de temps as-tu devant toi ?',
+                titre: 'Combien de temps as-tu ?',
                 minutes: r.filtreMinutes,
                 sansLimite: true,
                 aLaFin: (m) => stockage.changer((d) => d.reglages.filtreMinutes = m),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                child: Text(
-                  'Tes réponses cachent ce que tu ne peux pas faire maintenant. '
-                  'Pour enlever le lieu, appuie encore dessus ; pour le temps, va tout à droite.',
-                  style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                ),
               ),
               _titreBloc(context, 'Minimum du jour'),
               if (j.minimum.isEmpty)
@@ -92,14 +84,14 @@ class EcranAujourdhui extends StatelessWidget {
               if (j.siTemps.isNotEmpty)
                 _repli(
                   context,
-                  titre: "Si j'ai le temps (${_nbTaches(j.siTemps.length)})",
+                  titre: "Si j'ai le temps (${j.siTemps.length})",
                   ouvert: siTempsOuvert,
                   enfants: [for (final t in j.siTemps) _ligne(context, d, t, auj)],
                 ),
               if (j.pasFaisable.isNotEmpty)
                 _repli(
                 context,
-                titre: 'Pas possible maintenant (${_nbTaches(j.pasFaisable.length)})',
+                titre: 'Pas possible maintenant (${j.pasFaisable.length})',
                 ouvert: false,
                 enfants: [
                   for (final t in j.pasFaisable)
@@ -110,7 +102,7 @@ class EcranAujourdhui extends StatelessWidget {
               if (j.faites.isNotEmpty)
                 _repli(
                   context,
-                  titre: "Déjà fait aujourd'hui (${_nbTaches(j.faites.length)})",
+                  titre: 'Fait (${j.faites.length})',
                   ouvert: false,
                   enfants: [for (final t in j.faites) _ligne(context, d, t, auj, faite: true)],
                 ),
@@ -121,20 +113,11 @@ class EcranAujourdhui extends StatelessWidget {
     );
   }
 
-  static String _nbTaches(int n) => n == 1 ? '1 tâche' : '$n tâches';
-
   /// Le minimum du jour est vide : toujours « Rien à faire », puis pourquoi.
   String _texteRienAFaire(Donnees d, Journee j, DateTime auj) {
-    if (d.taches.isEmpty) {
-      return 'Rien à faire. Pour ajouter une tâche, appuie sur « Ajouter une tâche » en bas.';
-    }
-    if (!j.minimumFini) {
-      final n = j.pasFaisable.where((t) => t.niveau == Niveau.minimum).length;
-      return 'Rien à faire ici. ${n == 1 ? '1 tâche du minimum attend' : '$n tâches du minimum attendent'} '
-          'un autre endroit ou plus de temps : elles sont dans « Pas possible maintenant ».';
-    }
+    if (!j.minimumFini) return 'Rien à faire ici.';
     final faitAujourdhui = j.faites.any((t) => t.niveau == Niveau.minimum);
-    return faitAujourdhui ? 'Rien à faire : tout le minimum est fait.' : "Rien à faire au minimum aujourd'hui.";
+    return faitAujourdhui ? 'Rien à faire : minimum fini.' : 'Rien à faire.';
   }
 
   Widget _titreFiltre(BuildContext context, String texte) => Padding(
@@ -299,14 +282,14 @@ class EcranAujourdhui extends StatelessWidget {
               ? notions.join(', ')
               : '${notions.length} notions';
       boutons.add(bouton(t.seulementErreurs ? Icons.replay : Icons.play_arrow,
-          t.seulementErreurs ? 'Refaire mes erreurs : $quoi' : 'Faire le test : $quoi',
+          t.seulementErreurs ? 'Mes erreurs : $quoi' : 'Test : $quoi',
           () => _lancerTest(context, d, t, ch, auj)));
     }
     final ctrl = t.controleId == null ? null : d.controle(t.controleId!);
     if (ctrl != null) {
       final n = ctrl.chapitreIds.length;
       boutons.add(bouton(Icons.school_outlined,
-          n == 1 ? 'Tester le chapitre du contrôle' : 'Tester les $n chapitres du contrôle',
+          n == 1 ? 'Contrôle : 1 chapitre' : 'Contrôle : $n chapitres',
           () => _ouvrirControle(context, t, ctrl, auj)));
     }
     if (t.lien != null && t.lien!.isNotEmpty) {
@@ -347,7 +330,7 @@ class EcranAujourdhui extends StatelessWidget {
     // Idée 7 : le test est fini, la tâche se coche toute seule.
     if (stockage.donnees.testFiniDepuis(ch.id, depart) && !t.faiteLe(auj)) {
       await stockage.changer((_) => t.cocher(auj, true));
-      if (context.mounted) message(context, 'Test fini : « ${t.titre} » est cochée.');
+      if (context.mounted) message(context, '« ${t.titre} » cochée.');
     }
   }
 
@@ -399,12 +382,12 @@ class EcranAujourdhui extends StatelessWidget {
                                   if (ctx.mounted) {
                                     Navigator.pop(ctx);
                                     if (context.mounted) {
-                                      message(context, 'Tous les chapitres testés : « ${t.titre} » est cochée.');
+                                      message(context, '« ${t.titre} » cochée.');
                                     }
                                   }
                                 }
                               },
-                        child: const Text('Faire le test'),
+                        child: const Text('Tester'),
                       ),
                     ),
               ],

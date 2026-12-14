@@ -20,8 +20,8 @@ enum Niveau {
 /// - [besoin] : la raison affichée quand la tâche n'est pas possible.
 enum Lieu {
   partout("N'importe où", 'Pas chez moi', ''),
-  chezMoi('Chez moi', 'Chez moi', 'il faut être chez toi'),
-  avecOrdi("Devant l'ordi", "Devant l'ordi", "il faut être devant l'ordi");
+  chezMoi('Chez moi', 'Chez moi', 'chez toi seulement'),
+  avecOrdi("Devant l'ordi", "Devant l'ordi", "sur l'ordi seulement");
 
   final String libelle;
   final String libelleFiltre;
@@ -30,7 +30,7 @@ enum Lieu {
 }
 
 enum Repetition {
-  jamais('Une seule fois'),
+  jamais('Une fois'),
   chaqueJour('Chaque jour'),
   chaqueSemaine('Chaque semaine');
 
@@ -156,15 +156,15 @@ class Tache {
 
   /// Pourquoi elle n'est pas faisable maintenant (texte court), ou null.
   /// Pourquoi la tâche n'est pas possible maintenant, en phrase entière :
-  /// « Il faut être chez toi », « Elle prend 1 h, tu as 30 min ».
+  /// « Chez toi seulement », « Trop long (1 h) » (courts : demande du 14 déc.).
   String? raisonPasFaisable(Lieu? ou, int? minutes) {
     final raisons = [
       if (ou != null && lieu.index > ou.index) lieu.besoin,
       if (minutes != null && dureeMin > minutes)
-        'elle prend ${texteDuree(dureeMin)}, tu as ${texteDuree(minutes)}',
+        'trop long (${texteDuree(dureeMin)})',
     ];
     if (raisons.isEmpty) return null;
-    final texte = raisons.join(' et ');
+    final texte = raisons.join(' · ');
     return texte[0].toUpperCase() + texte.substring(1);
   }
 

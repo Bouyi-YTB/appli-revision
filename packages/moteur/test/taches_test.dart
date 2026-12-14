@@ -44,7 +44,7 @@ void main() {
     expect(long.faisable(null, 30), isFalse);
     expect(long.faisable(null, 60), isTrue);
     expect(long.raisonPasFaisable(Lieu.chezMoi, 30),
-        "Il faut être devant l'ordi et elle prend 1 h, tu as 30 min");
+        "Sur l'ordi seulement · trop long (1 h)");
     expect(long.raisonPasFaisable(null, null), isNull);
     expect(texteDuree(120), '2 h');
     expect(texteDuree(75), '1 h 15');
