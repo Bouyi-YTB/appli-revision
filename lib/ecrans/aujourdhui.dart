@@ -190,20 +190,13 @@ class EcranAujourdhui extends StatelessWidget {
   }
 
   String _texteEcheance(Tache t, DateTime auj) {
-    const jours = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
-    switch (t.repetition) {
-      case Repetition.chaqueJour:
-        return 'chaque jour';
-      case Repetition.chaqueSemaine:
-        return 'chaque ${jours[t.echeance.weekday - 1]}';
-      case Repetition.jamais:
-        final n = t.echeance.difference(auj).inDays;
-        if (n < -1) return 'en retard (${texteDateCourte(t.echeance)})';
-        if (n == -1) return 'en retard (hier)';
-        if (n == 0) return "pour aujourd'hui";
-        if (n == 1) return 'pour demain';
-        return 'pour ${texteDateCourte(t.echeance)}';
-    }
+    if (t.texteRepetition case final r?) return r;
+    final n = t.echeance.difference(auj).inDays;
+    if (n < -1) return 'en retard (${texteDateCourte(t.echeance)})';
+    if (n == -1) return 'en retard (hier)';
+    if (n == 0) return "pour aujourd'hui";
+    if (n == 1) return 'pour demain';
+    return 'pour ${texteDateCourte(t.echeance)}';
   }
 
   Widget _ligne(BuildContext context, Donnees d, Tache t, DateTime auj,

@@ -10,7 +10,7 @@ class Donnees {
   /// 3 : feuilles blanches, cause des erreurs.
   /// 4 : tâches et réglages.
   /// 5 : portée des tests (notions choisies, erreurs), liens des tâches.
-  static const versionFormat = 5;
+  static const versionFormat = 6;
 
   final List<Matiere> matieres;
   final List<Chapitre> chapitres;

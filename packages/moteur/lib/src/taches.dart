@@ -29,14 +29,9 @@ enum Lieu {
   const Lieu(this.libelle, this.libelleFiltre, this.besoin);
 }
 
-enum Repetition {
-  jamais('Une fois'),
-  chaqueJour('Chaque jour'),
-  chaqueSemaine('Chaque semaine');
-
-  final String libelle;
-  const Repetition(this.libelle);
-}
+/// Initiales des jours, lundi d'abord (ronds de « Répéter »).
+const initialesJours = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+const nomsJours = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 
 /// Les crans du curseur de temps, en minutes (demande du 12 déc. : un
 /// curseur qui accroche sur 5, 10, 15… puis plus espacé). De 5 en 5
@@ -73,7 +68,10 @@ class Tache {
   /// Lien à ouvrir (vidéo, PDF du cours, site).
   String? lien;
 
-  Repetition repetition;
+  /// Jours où la tâche revient (1 = lundi … 7 = dimanche). Vide : une
+  /// seule fois. Remplace « Jamais / Chaque jour / Chaque semaine »
+  /// (demande du 14 déc. : des ronds L M M J V S D).
+  List<int> jours;
 
   /// Les morceaux d'une même tâche partagent ce groupe.
   String? groupe;
@@ -96,7 +94,7 @@ class Tache {
     this.seulementErreurs = false,
     this.controleId,
     this.lien,
-    this.repetition = Repetition.jamais,
+    List<int>? jours,
     this.groupe,
     DateTime? creeLe,
     List<DateTime>? faites,
@@ -104,9 +102,20 @@ class Tache {
         notionIds = notionIds ?? [],
         echeance = jourDe(echeance),
         creeLe = creeLe ?? DateTime.now(),
-        faites = faites ?? [];
+        faites = faites ?? [],
+        jours = ([...{...?jours}]..sort());
 
-  bool get repetee => repetition != Repetition.jamais;
+  bool get repetee => jours.isNotEmpty;
+
+  /// « chaque jour », « chaque lundi », « lun., mer., ven. », ou null.
+  String? get texteRepetition {
+    if (jours.isEmpty) return null;
+    if (jours.length == 7) return 'chaque jour';
+    if (jours.length == 1) return 'chaque ${nomsJours[jours.first - 1]}';
+    if (jours.length == 5 && jours.last == 5) return 'en semaine';
+    if (jours.length == 2 && jours.first == 6) return 'le week-end';
+    return jours.map((j) => '${nomsJours[j - 1].substring(0, 3)}.').join(', ');
+  }
 
   /// Faite pour ce jour-là (tâche répétée) ou faite tout court.
   bool faiteLe(DateTime jour) {
@@ -131,19 +140,14 @@ class Tache {
 
   /// La tâche concerne-t-elle ce jour ?
   /// - non répétée : tant qu'elle n'est pas faite, ou si elle a été faite ce jour-là ;
-  /// - chaque jour : à partir de son premier jour ;
-  /// - chaque semaine : le même jour de la semaine que son premier jour.
+  /// - répétée : à partir de son premier jour, les jours choisis.
   bool concerne(DateTime jour) {
     final j = jourDe(jour);
-    switch (repetition) {
-      case Repetition.jamais:
-        final f = faiteLeJour;
-        return f == null || f == j;
-      case Repetition.chaqueJour:
-        return !j.isBefore(echeance);
-      case Repetition.chaqueSemaine:
-        return !j.isBefore(echeance) && j.weekday == echeance.weekday;
+    if (!repetee) {
+      final f = faiteLeJour;
+      return f == null || f == j;
     }
+    return !j.isBefore(echeance) && jours.contains(j.weekday);
   }
 
   /// Faisable là où tu es et dans le temps que tu as ?
@@ -181,7 +185,7 @@ class Tache {
         if (seulementErreurs) 'seulementErreurs': true,
         if (controleId != null) 'controleId': controleId,
         if (lien != null) 'lien': lien,
-        'repetition': repetition.name,
+        if (jours.isNotEmpty) 'jours': jours,
         if (groupe != null) 'groupe': groupe,
         'creeLe': creeLe.toIso8601String(),
         if (faites.isNotEmpty) 'faites': faites.map((f) => f.toIso8601String()).toList(),
@@ -200,14 +204,28 @@ class Tache {
         seulementErreurs: j['seulementErreurs'] as bool? ?? false,
         controleId: j['controleId'] as String?,
         lien: j['lien'] as String?,
-        repetition: Repetition.values.byName(j['repetition'] as String? ?? 'jamais'),
+        jours: _joursDepuisJson(j),
         groupe: j['groupe'] as String?,
         creeLe: DateTime.parse(j['creeLe'] as String),
         faites: [for (final f in (j['faites'] as List?) ?? const []) DateTime.parse(f as String)],
       );
 }
 
-/// « 5 min », « 1 h », « plus d'1 h ».
+/// Jours de répétition ; lit aussi l'ancien format (version 5 :
+/// « chaqueJour », « chaqueSemaine » le jour de la 1re échéance).
+List<int> _joursDepuisJson(Map<String, dynamic> j) {
+  if (j['jours'] is List) return [for (final x in j['jours'] as List) x as int];
+  switch (j['repetition']) {
+    case 'chaqueJour':
+      return [1, 2, 3, 4, 5, 6, 7];
+    case 'chaqueSemaine':
+      return [DateTime.parse(j['echeance'] as String).weekday];
+    default:
+      return [];
+  }
+}
+
+/// « 5 min », « 1 h », « 1 h 15 ».
 String texteDuree(int minutes) {
   if (minutes < 60) return '$minutes min';
   final h = minutes ~/ 60, m = minutes % 60;

@@ -11,7 +11,7 @@ void main() {
           int duree = 15,
           Lieu lieu = Lieu.partout,
           DateTime? echeance,
-          Repetition rep = Repetition.jamais}) =>
+          List<int> rep = const []}) =>
       Tache(
           id: titre,
           titre: titre,
@@ -19,7 +19,7 @@ void main() {
           dureeMin: duree,
           lieu: lieu,
           echeance: echeance ?? lundi,
-          repetition: rep);
+          jours: rep);
 
   test('valeurs par défaut : si j\'ai le temps, 15 min, partout, jamais', () {
     final x = nouvelleTache('  DM  ', echeance: DateTime(2026, 12, 14, 17, 30));
@@ -27,7 +27,7 @@ void main() {
     expect(x.niveau, Niveau.siTemps);
     expect(x.dureeMin, 15);
     expect(x.lieu, Lieu.partout);
-    expect(x.repetition, Repetition.jamais);
+    expect(x.jours, isEmpty);
     expect(x.echeance, lundi); // l'heure est retirée
   });
 
@@ -87,14 +87,18 @@ void main() {
   });
 
   test('répétition : chaque jour et chaque semaine', () {
-    final chaqueJour = t('Vocabulaire', rep: Repetition.chaqueJour, echeance: mardi);
+    final chaqueJour = t('Vocabulaire', rep: [1, 2, 3, 4, 5, 6, 7], echeance: mardi);
+    expect(chaqueJour.texteRepetition, 'chaque jour');
     expect(chaqueJour.concerne(lundi), isFalse); // pas avant le premier jour
     expect(chaqueJour.concerne(mercredi), isTrue);
     chaqueJour.cocher(mardi, true);
     expect(chaqueJour.faiteLe(mardi), isTrue);
     expect(chaqueJour.faiteLe(mercredi), isFalse); // à refaire le lendemain
 
-    final mardis = t('Poubelles', rep: Repetition.chaqueSemaine, echeance: mardi);
+    final mardis = t('Poubelles', rep: [2], echeance: mardi);
+    expect(mardis.texteRepetition, 'chaque mardi');
+    expect(t('x', rep: [5, 1, 3, 1]).jours, [1, 3, 5]); // triés, sans doublon
+    expect(t('x', rep: [1, 3, 5]).texteRepetition, 'lun., mer., ven.');
     expect(mardis.concerne(mardi), isTrue);
     expect(mardis.concerne(mercredi), isFalse);
     expect(mardis.concerne(mardi.add(const Duration(days: 7))), isTrue);
@@ -111,7 +115,7 @@ void main() {
     final d = Donnees();
     final m = d.ajouterMatiere('Histoire');
     final c = d.ajouterChapitre(m.id, 'Croisades');
-    final x = t('Réviser', niveau: Niveau.minimum, duree: 30, lieu: Lieu.chezMoi, rep: Repetition.chaqueSemaine)
+    final x = t('Réviser', niveau: Niveau.minimum, duree: 30, lieu: Lieu.chezMoi, rep: [1, 4])
       ..ilFaut.add('cahier d\'histoire')
       ..chapitreId = c.id
       ..groupe = 'g1';
@@ -127,6 +131,13 @@ void main() {
     expect(d2.reglages.optionsTache, 'A');
     expect(d2.reglages.filtreLieu, Lieu.chezMoi);
     expect(d2.reglages.filtreMinutes, 30);
+
+    // Ancien format (version 5) : « chaqueSemaine » = le jour de l'échéance.
+    final v5 = Tache.depuisJson({
+      'id': 'p', 'titre': 'Poubelles', 'niveau': 'minimum', 'dureeMin': 5, 'lieu': 'partout',
+      'echeance': mardi.toIso8601String(), 'repetition': 'chaqueSemaine', 'creeLe': lundi.toIso8601String(),
+    });
+    expect(v5.jours, [2]);
 
     final v3 = '{"format":"appli-revision","version":3,"matieres":[]}';
     final d3 = Donnees.depuisTexte(v3);

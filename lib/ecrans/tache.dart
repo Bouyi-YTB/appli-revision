@@ -4,6 +4,7 @@ import 'package:moteur/moteur.dart';
 import '../stockage/stockage.dart';
 import 'curseur_temps.dart';
 import 'outils.dart';
+import 'ronds_jours.dart';
 
 class _Morceau {
   final TextEditingController nom = TextEditingController();
@@ -47,7 +48,7 @@ class _EcranTacheState extends State<EcranTache> {
   late DateTime _echeance;
   final List<String> _ilFaut = [];
   String? _chapitreId;
-  Repetition _repetition = Repetition.jamais;
+  List<int> _jours = [];
   final List<_Morceau> _morceaux = [];
 
   Tache? get _tache => widget.tacheId == null ? null : widget.stockage.donnees.tache(widget.tacheId!);
@@ -66,7 +67,7 @@ class _EcranTacheState extends State<EcranTache> {
       _echeance = t.echeance;
       _ilFaut.addAll(t.ilFaut);
       _chapitreId = t.chapitreId;
-      _repetition = t.repetition;
+      _jours = [...t.jours];
       _notionIds.addAll(t.notionIds);
       _seulementErreurs = t.seulementErreurs;
       _controleId = t.controleId;
@@ -109,7 +110,7 @@ class _EcranTacheState extends State<EcranTache> {
           ..seulementErreurs = _chapitreId != null && _seulementErreurs
           ..controleId = _controleId
           ..lien = _lien.text.trim().isEmpty ? null : _lien.text.trim()
-          ..repetition = _repetition;
+          ..jours = [..._jours];
       }
 
       if (t != null) {
@@ -276,7 +277,8 @@ class _EcranTacheState extends State<EcranTache> {
     if (_chapitreId != null) morceaux.add(_seulementErreurs ? 'test de mes erreurs' : 'test du chapitre');
     if (_controleId != null) morceaux.add('contrôle à préparer');
     if (_lien.text.trim().isNotEmpty) morceaux.add('lien');
-    if (_repetition != Repetition.jamais) morceaux.add(_texteRepetition(_repetition).toLowerCase());
+    final rep = Tache(id: '', titre: '', echeance: _echeance, jours: _jours).texteRepetition;
+    if (rep != null) morceaux.add(rep);
     if (_morceaux.isNotEmpty) morceaux.add('${_morceaux.length} morceau(x)');
     return morceaux.join(' · ');
   }
@@ -288,10 +290,6 @@ class _EcranTacheState extends State<EcranTache> {
     return texteDateCourte(e);
   }
 
-  String _texteRepetition(Repetition r) {
-    const jours = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
-    return r == Repetition.chaqueSemaine ? 'Chaque ${jours[_echeance.weekday - 1]}' : r.libelle;
-  }
 
   List<Widget> _options(BuildContext context, {required bool discret}) {
     final d = widget.stockage.donnees;
@@ -440,15 +438,7 @@ class _EcranTacheState extends State<EcranTache> {
         ),
       ),
       lab('Répéter'),
-      _rangee([
-        for (final r in Repetition.values)
-          ChoiceChip(
-            visualDensity: compact,
-            label: Text(_texteRepetition(r)),
-            selected: _repetition == r,
-            onSelected: (_) => setState(() => _repetition = r),
-          ),
-      ]),
+      RondsJours(jours: _jours, changer: (j) => setState(() => _jours = j)),
     ];
   }
 
@@ -487,7 +477,7 @@ class _EcranTacheState extends State<EcranTache> {
   }
 
   List<Widget> _partieMorceaux(BuildContext context, {required bool discret}) => [
-        _etiquette(context, 'Morceaux', petit: discret),
+        if (_morceaux.isNotEmpty) _etiquette(context, 'Morceaux', petit: discret),
         for (final m in _morceaux)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
@@ -509,7 +499,7 @@ class _EcranTacheState extends State<EcranTache> {
                           for (final n in Niveau.values)
                             ChoiceChip(
                               visualDensity: VisualDensity.compact,
-                              label: Text(n == Niveau.minimum ? 'Obligatoire' : "Si j'ai le temps"),
+                              label: Text(n.libelle),
                               selected: m.niveau == n,
                               onSelected: (_) => setState(() => m.niveau = n),
                             ),
@@ -541,7 +531,7 @@ class _EcranTacheState extends State<EcranTache> {
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
               icon: const Icon(Icons.content_cut, size: 18),
-              label: const Text('Ajouter un morceau'),
+              label: const Text('Diviser la tâche'),
               onPressed: () => setState(() => _morceaux.add(_Morceau(_niveau, _echeance))),
             ),
           ),

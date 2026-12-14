@@ -1,6 +1,8 @@
 import 'package:appli_revision/ecrans/accueil.dart';
 import 'package:appli_revision/ecrans/aujourdhui.dart';
 import 'package:appli_revision/ecrans/tache.dart';
+import 'package:appli_revision/ecrans/ronds_jours.dart';
+import 'package:appli_revision/ecrans/principal.dart';
 import 'package:appli_revision/ecrans/chapitre.dart';
 import 'package:appli_revision/stockage/stockage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -228,6 +230,47 @@ void main() {
     expect(st.donnees.reglages.filtreMinutes, isNull); // tout à droite = filtre enlevé
   });
 
+  testWidgets('ronds des jours : glisser de L à V choisit la semaine', (tester) async {
+    tester.view.physicalSize = const Size(1080, 3000);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final st = StockageMemoire();
+    await tester.pumpWidget(MaterialApp(home: EcranTache(stockage: st, jour: lundi)));
+    await tester.enterText(find.byType(TextField).first, 'Vocabulaire');
+    final ronds = find.byType(RondsJours);
+    await tester.ensureVisible(ronds);
+    await tester.pumpAndSettle();
+    final l = tester.getCenter(find.descendant(of: ronds, matching: find.text('L')));
+    final v = tester.getCenter(find.descendant(of: ronds, matching: find.text('V')));
+    final geste = await tester.startGesture(l);
+    for (var i = 1; i <= 10; i++) {
+      await geste.moveTo(Offset.lerp(l, v, i / 10)!);
+      await tester.pump();
+    }
+    await geste.up();
+    await tester.pump();
+    // Un appui sur V l'enlève, un 2e le remet.
+    await tester.tap(find.descendant(of: ronds, matching: find.text('V')));
+    await tester.pump();
+    await tester.tap(find.descendant(of: ronds, matching: find.text('V')));
+    await tester.pump();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(st.donnees.taches.single.jours, [1, 2, 3, 4, 5]);
+    expect(st.donnees.taches.single.texteRepetition, 'en semaine');
+  });
+
+  testWidgets('glisser le doigt passe d\'un onglet à l\'autre', (tester) async {
+    final st = StockageMemoire();
+    await tester.pumpWidget(MaterialApp(home: EcranPrincipal(stockage: st)));
+    expect(find.text("Aujourd'hui"), findsWidgets);
+    // Glisser vers la gauche, en bas de l'écran (hors du curseur).
+    await tester.fling(find.text('Rien à faire.'), const Offset(-400, 0), 1500);
+    await tester.pumpAndSettle();
+    final barre = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(barre.selectedIndex, 1);
+  });
+
   testWidgets('versions A et B des options, et morceaux', (tester) async {
     final st = StockageMemoire();
     tester.view.physicalSize = const Size(1080, 2400);
@@ -253,13 +296,13 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'DM de maths');
     await tester.tap(find.text('cahier de maths'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Ajouter un morceau'));
+    await tester.ensureVisible(find.text('Diviser la tâche'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ajouter un morceau'));
+    await tester.tap(find.text('Diviser la tâche'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Ajouter un morceau'));
+    await tester.ensureVisible(find.text('Diviser la tâche'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ajouter un morceau'));
+    await tester.tap(find.text('Diviser la tâche'));
     await tester.pumpAndSettle();
     final champs = find.widgetWithText(TextField, 'ex. exercices 1 et 2');
     await tester.enterText(champs.at(0), 'ex. 1 et 2');
