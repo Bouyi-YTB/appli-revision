@@ -2,7 +2,7 @@ name: Construire l'appli Android
 
 on:
   push:
-    branches: [main]
+    branches: [mon-plan-muscu]
   workflow_dispatch:
 
 permissions:
@@ -39,7 +39,7 @@ jobs:
       - name: Publier l'APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: apk-${{ github.run_number }}
+          tag_name: plan-muscu-${{ github.run_number }}
           name: Mon plan muscu, version ${{ github.run_number }}
-          make_latest: true
+          make_latest: false
           files: build/app/outputs/flutter-apk/app-release.apk
