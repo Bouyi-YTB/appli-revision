@@ -1,0 +1,45 @@
+name: Construire l'appli Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Creer la partie Android du projet
+        run: flutter create --platforms=android --org com.monplan --project-name mon_plan_muscu .
+
+      - name: Nom de l'appli et icone
+        run: |
+          sed -i 's/android:label="[^"]*"/android:label="Mon plan muscu"/' android/app/src/main/AndroidManifest.xml
+          cp -r icons/. android/app/src/main/res/
+
+      - run: flutter pub get
+
+      - run: flutter build apk --release
+
+      - name: Publier l'APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Mon plan muscu, version ${{ github.run_number }}
+          make_latest: true
+          files: build/app/outputs/flutter-apk/app-release.apk
