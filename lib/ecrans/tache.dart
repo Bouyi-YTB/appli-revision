@@ -3,6 +3,7 @@ import 'package:moteur/moteur.dart';
 
 import '../stockage/stockage.dart';
 import 'curseur_temps.dart';
+import 'lieux.dart';
 import 'outils.dart';
 import 'ronds_jours.dart';
 
@@ -43,7 +44,7 @@ class _EcranTacheState extends State<EcranTache> {
   String? _controleId;
   Niveau _niveau = Niveau.siTemps;
   int _duree = 15;
-  Lieu _lieu = Lieu.partout;
+  final List<String> _lieux = [];
   late DateTime _auj;
   late DateTime _echeance;
   final List<String> _ilFaut = [];
@@ -63,7 +64,7 @@ class _EcranTacheState extends State<EcranTache> {
       _titre.text = t.titre;
       _niveau = t.niveau;
       _duree = t.dureeMin;
-      _lieu = t.lieu;
+      _lieux.addAll(t.lieux);
       _echeance = t.echeance;
       _ilFaut.addAll(t.ilFaut);
       _chapitreId = t.chapitreId;
@@ -103,7 +104,7 @@ class _EcranTacheState extends State<EcranTache> {
       void remplir(Tache x) {
         x
           ..dureeMin = _duree
-          ..lieu = _lieu
+          ..lieux = [..._lieux]
           ..ilFaut = [..._ilFaut]
           ..chapitreId = _chapitreId
           ..notionIds = _chapitreId == null ? [] : [..._notionIds]
@@ -272,7 +273,11 @@ class _EcranTacheState extends State<EcranTache> {
       );
 
   String _resume() {
-    final morceaux = <String>[_lieu.libelle, 'pour ${_texteEcheance(_echeance).toLowerCase()}'];
+    final d = widget.stockage.donnees;
+    final morceaux = <String>[
+      _lieux.isEmpty ? "n'importe où" : [for (final id in _lieux) d.lieu(id)?.nom ?? '?'].join(' ou '),
+      'pour ${_texteEcheance(_echeance).toLowerCase()}',
+    ];
     if (_ilFaut.isNotEmpty) morceaux.add('il te faut : ${_ilFaut.join(', ')}');
     if (_chapitreId != null) morceaux.add(_seulementErreurs ? 'test de mes erreurs' : 'test du chapitre');
     if (_controleId != null) morceaux.add('contrôle à préparer');
@@ -312,15 +317,31 @@ class _EcranTacheState extends State<EcranTache> {
           (c.id, '${d.matiere(c.matiereId)?.nom ?? '?'} · ${texteDateCourte(c.date)}'),
     ];
     return [
-      lab('Où ?'),
+      // Plusieurs lieux possibles ; aucun coché = n'importe où.
+      lab('Où ? (rien = partout)'),
       _rangee([
-        for (final l in Lieu.values)
-          ChoiceChip(
-            visualDensity: compact,
-            label: Text(l.libelle),
-            selected: _lieu == l,
-            onSelected: (_) => setState(() => _lieu = l),
+        for (final l in d.lieux)
+          GestureDetector(
+            onLongPress: () async {
+              await gererLieu(context, widget.stockage, l);
+              setState(() => _lieux.removeWhere((id) => widget.stockage.donnees.lieu(id) == null));
+            },
+            child: FilterChip(
+              visualDensity: compact,
+              label: Text(l.nom),
+              selected: _lieux.contains(l.id),
+              onSelected: (oui) => setState(() => oui ? _lieux.add(l.id) : _lieux.remove(l.id)),
+            ),
           ),
+        ActionChip(
+          visualDensity: compact,
+          avatar: const Icon(Icons.add, size: 16),
+          label: const Text('Lieu'),
+          onPressed: () async {
+            final id = await ajouterLieu(context, widget.stockage);
+            if (id != null) setState(() => _lieux.add(id));
+          },
+        ),
       ]),
       lab('Pour quand ?'),
       _rangee([

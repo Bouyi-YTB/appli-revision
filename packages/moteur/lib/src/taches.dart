@@ -9,25 +9,22 @@ enum Niveau {
   const Niveau(this.libelle);
 }
 
-/// Où la tâche peut se faire. Les lieux s'emboîtent : ce qui se fait
-/// n'importe où se fait aussi chez toi, et chez toi devant l'ordi.
-///
-/// Trois textes, parce que la même valeur répond à trois questions
-/// différentes (revu le 12 déc. : « Partout » ne répondait pas à
-/// « Où es-tu ? ») :
-/// - [libelle] : « Il faut être où ? » (fiche de la tâche) ;
-/// - [libelleFiltre] : « Où es-tu en ce moment ? » (écran Aujourd'hui) ;
-/// - [besoin] : la raison affichée quand la tâche n'est pas possible.
-enum Lieu {
-  partout("N'importe où", 'Pas chez moi', ''),
-  chezMoi('Chez moi', 'Chez moi', 'chez toi seulement'),
-  avecOrdi("Devant l'ordi", "Devant l'ordi", "sur l'ordi seulement");
+/// Un lieu à toi (« Maison », « Lycée », « CDI »…). Choix de l'élève du
+/// 15 déc. (option A) : remplace les 3 lieux imposés qui s'emboîtaient
+/// (« N'importe où », « Chez moi », « Devant l'ordi »), jugés brouillons.
+class Lieu {
+  final String id;
+  String nom;
 
-  final String libelle;
-  final String libelleFiltre;
-  final String besoin;
-  const Lieu(this.libelle, this.libelleFiltre, this.besoin);
+  Lieu({required this.id, required this.nom});
+
+  Map<String, dynamic> versJson() => {'id': id, 'nom': nom};
+
+  factory Lieu.depuisJson(Map<String, dynamic> j) => Lieu(id: j['id'] as String, nom: j['nom'] as String);
 }
+
+/// Les lieux déjà là au premier lancement.
+List<Lieu> lieuxParDefaut() => [Lieu(id: 'maison', nom: 'Maison'), Lieu(id: 'lycee', nom: 'Lycée')];
 
 /// Initiales des jours, lundi d'abord (ronds de « Répéter »).
 const initialesJours = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -44,7 +41,8 @@ class Tache {
   String titre;
   Niveau niveau;
   int dureeMin;
-  Lieu lieu;
+  /// Lieux où la tâche se fait. Vide : n'importe où.
+  List<String> lieux;
 
   /// Ce dont la tâche a besoin : un objet (« cahier de maths ») ou une
   /// personne (« Léo »). Demande du 12 déc.
@@ -86,7 +84,7 @@ class Tache {
     required this.titre,
     this.niveau = Niveau.siTemps,
     this.dureeMin = 15,
-    this.lieu = Lieu.partout,
+    List<String>? lieux,
     List<String>? ilFaut,
     required DateTime echeance,
     this.chapitreId,
@@ -103,6 +101,7 @@ class Tache {
         echeance = jourDe(echeance),
         creeLe = creeLe ?? DateTime.now(),
         faites = faites ?? [],
+        lieux = lieux ?? [],
         jours = ([...{...?jours}]..sort());
 
   bool get repetee => jours.isNotEmpty;
@@ -152,18 +151,20 @@ class Tache {
 
   /// Faisable là où tu es et dans le temps que tu as ?
   /// [ou] ou [minutes] à null : pas de filtre.
-  bool faisable(Lieu? ou, int? minutes) {
-    if (ou != null && lieu.index > ou.index) return false;
+  bool faisable(String? ou, int? minutes) {
+    if (!_faisableA(ou)) return false;
     if (minutes != null && dureeMin > minutes) return false;
     return true;
   }
 
-  /// Pourquoi elle n'est pas faisable maintenant (texte court), ou null.
-  /// Pourquoi la tâche n'est pas possible maintenant, en phrase entière :
-  /// « Chez toi seulement », « Trop long (1 h) » (courts : demande du 14 déc.).
-  String? raisonPasFaisable(Lieu? ou, int? minutes) {
+  bool _faisableA(String? ou) => ou == null || lieux.isEmpty || lieux.contains(ou);
+
+  /// Pourquoi la tâche n'est pas possible maintenant, en court :
+  /// « Seulement : Maison », « Trop long (1 h) » (demande du 14 déc.).
+  /// [noms] donne le nom de chaque lieu.
+  String? raisonPasFaisable(String? ou, int? minutes, {Map<String, String> noms = const {}}) {
     final raisons = [
-      if (ou != null && lieu.index > ou.index) lieu.besoin,
+      if (!_faisableA(ou)) 'seulement : ${lieux.map((id) => noms[id] ?? '?').join(', ')}',
       if (minutes != null && dureeMin > minutes)
         'trop long (${texteDuree(dureeMin)})',
     ];
@@ -177,7 +178,7 @@ class Tache {
         'titre': titre,
         'niveau': niveau.name,
         'dureeMin': dureeMin,
-        'lieu': lieu.name,
+        if (lieux.isNotEmpty) 'lieux': lieux,
         if (ilFaut.isNotEmpty) 'ilFaut': ilFaut,
         'echeance': echeance.toIso8601String(),
         if (chapitreId != null) 'chapitreId': chapitreId,
@@ -196,8 +197,8 @@ class Tache {
         titre: j['titre'] as String,
         niveau: Niveau.values.byName(j['niveau'] as String),
         dureeMin: j['dureeMin'] as int,
-        lieu: Lieu.values.byName(j['lieu'] as String),
-        ilFaut: [for (final x in (j['ilFaut'] as List?) ?? const []) x as String],
+        lieux: _lieuxDepuisJson(j),
+        ilFaut: _ilFautDepuisJson(j),
         echeance: DateTime.parse(j['echeance'] as String),
         chapitreId: j['chapitreId'] as String?,
         notionIds: [for (final x in (j['notionIds'] as List?) ?? const []) x as String],
@@ -209,6 +210,20 @@ class Tache {
         creeLe: DateTime.parse(j['creeLe'] as String),
         faites: [for (final f in (j['faites'] as List?) ?? const []) DateTime.parse(f as String)],
       );
+}
+
+/// Lieux d'une tâche ; convertit l'ancien format (version 6 et avant) :
+/// « Chez moi » et « Devant l'ordi » deviennent « Maison ».
+List<String> _lieuxDepuisJson(Map<String, dynamic> j) {
+  if (j['lieux'] is List) return [for (final x in j['lieux'] as List) x as String];
+  return j['lieu'] == 'chezMoi' || j['lieu'] == 'avecOrdi' ? ['maison'] : [];
+}
+
+/// « Il te faut » ; l'ancien « Devant l'ordi » y ajoute « ordinateur ».
+List<String> _ilFautDepuisJson(Map<String, dynamic> j) {
+  final x = [for (final x in (j['ilFaut'] as List?) ?? const []) x as String];
+  if (j['lieu'] == 'avecOrdi' && !x.any((e) => e.toLowerCase().startsWith('ordi'))) x.add('ordinateur');
+  return x;
 }
 
 /// Jours de répétition ; lit aussi l'ancien format (version 5 :
@@ -266,7 +281,7 @@ class Journee {
 
 /// Range les tâches d'un jour. Dans chaque bloc, l'échéance la plus proche
 /// d'abord, puis la plus ancienne créée.
-Journee journee(Iterable<Tache> taches, DateTime jour, {Lieu? ou, int? minutes}) {
+Journee journee(Iterable<Tache> taches, DateTime jour, {String? ou, int? minutes}) {
   final minimum = <Tache>[], siTemps = <Tache>[], pasFaisable = <Tache>[], faites = <Tache>[];
   for (final t in taches) {
     if (!t.concerne(jour)) continue;
@@ -299,15 +314,30 @@ class Reglages {
   /// discret. À comparer en vrai (demande du 12 déc.).
   String optionsTache;
 
-  /// Dernier filtre choisi sur « Aujourd'hui » (null = pas de filtre).
-  Lieu? filtreLieu;
+  /// « Où es-tu ? » : l'id du lieu et le jour où il a été choisi. Il ne
+  /// vaut que ce jour-là : le choix s'efface chaque nuit (option A, 15 déc.),
+  /// pour ne pas cacher de tâches avec un filtre oublié de la veille.
+  String? filtreLieu;
+  DateTime? filtreLieuLe;
+
+  /// Dernier « Combien de temps as-tu ? » (null = pas de limite).
   int? filtreMinutes;
 
-  Reglages({this.optionsTache = 'B', this.filtreLieu, this.filtreMinutes});
+  Reglages({this.optionsTache = 'B', this.filtreLieu, this.filtreLieuLe, this.filtreMinutes});
+
+  /// Le lieu choisi aujourd'hui, ou null.
+  String? lieuDuJour(DateTime jour) =>
+      filtreLieuLe != null && jourDe(filtreLieuLe!) == jourDe(jour) ? filtreLieu : null;
+
+  void choisirLieu(String? id, DateTime jour) {
+    filtreLieu = id;
+    filtreLieuLe = id == null ? null : jourDe(jour);
+  }
 
   Map<String, dynamic> versJson() => {
         'optionsTache': optionsTache,
-        if (filtreLieu != null) 'filtreLieu': filtreLieu!.name,
+        if (filtreLieu != null) 'filtreLieu': filtreLieu,
+        if (filtreLieuLe != null) 'filtreLieuLe': filtreLieuLe!.toIso8601String(),
         if (filtreMinutes != null) 'filtreMinutes': filtreMinutes,
       };
 
@@ -315,7 +345,9 @@ class Reglages {
       ? Reglages()
       : Reglages(
           optionsTache: j['optionsTache'] as String? ?? 'B',
-          filtreLieu: j['filtreLieu'] == null ? null : Lieu.values.byName(j['filtreLieu'] as String),
+          // Sans date (ancien format, lieux imposés) : filtre oublié.
+          filtreLieu: j['filtreLieuLe'] == null ? null : j['filtreLieu'] as String?,
+          filtreLieuLe: j['filtreLieuLe'] == null ? null : DateTime.parse(j['filtreLieuLe'] as String),
           filtreMinutes: j['filtreMinutes'] as int?,
         );
 }

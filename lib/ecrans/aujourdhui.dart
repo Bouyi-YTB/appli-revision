@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'bandeaux.dart';
 import 'curseur_temps.dart';
+import 'lieux.dart';
 import 'minuteur.dart';
 import 'outils.dart';
 import 'tache.dart';
@@ -39,7 +40,9 @@ class EcranAujourdhui extends StatelessWidget {
         final r = d.reglages;
         final auj = jourDe(jour ?? DateTime.now());
         final minutes = r.filtreMinutes;
-        final j = journee(d.taches, auj, ou: r.filtreLieu, minutes: minutes);
+        // Le lieu choisi ne vaut que pour aujourd'hui (s'efface la nuit).
+        final ou = r.lieuDuJour(auj);
+        final j = journee(d.taches, auj, ou: ou, minutes: minutes);
         final siTempsOuvert = j.minimumFini;
         return Scaffold(
           appBar: AppBar(
@@ -55,14 +58,28 @@ class EcranAujourdhui extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 96),
             children: [
               Bandeaux(stockage: stockage),
-              _titreFiltre(context, 'Où es-tu ?'),
-              _chips<Lieu>(
-                context,
-                valeurs: Lieu.values,
-                choisi: r.filtreLieu,
-                libelle: (l) => l.libelleFiltre,
-                choisir: (l) => stockage.changer((d) => d.reglages.filtreLieu = l),
-              ),
+              if (d.lieux.isNotEmpty) ...[
+                _titreFiltre(context, 'Où es-tu ?'),
+                // Un 2e appui enlève le choix ; appui long : renommer, supprimer.
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final l in d.lieux)
+                        GestureDetector(
+                          onLongPress: () => gererLieu(context, stockage, l),
+                          child: ChoiceChip(
+                            label: Text(l.nom),
+                            selected: l.id == ou,
+                            onSelected: (oui) =>
+                                stockage.changer((d) => d.reglages.choisirLieu(oui ? l.id : null, auj)),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               // Enregistré quand le doigt se lève : un seul enregistrement par geste.
               CurseurTemps(
                 titre: 'Combien de temps as-tu ?',
@@ -96,7 +113,7 @@ class EcranAujourdhui extends StatelessWidget {
                 enfants: [
                   for (final t in j.pasFaisable)
                     _ligne(context, d, t, auj,
-                        raison: t.raisonPasFaisable(r.filtreLieu, minutes)),
+                        raison: t.raisonPasFaisable(ou, minutes, noms: d.nomsLieux)),
                 ],
               ),
               if (j.faites.isNotEmpty)
@@ -129,29 +146,6 @@ class EcranAujourdhui extends StatelessWidget {
                 ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
       );
 
-  /// Rangée de boutons. Un 2e appui sur le bouton choisi enlève le filtre.
-  Widget _chips<T>(
-    BuildContext context, {
-    required List<T> valeurs,
-    required T? choisi,
-    required String Function(T) libelle,
-    required void Function(T?) choisir,
-  }) =>
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Wrap(
-          spacing: 8,
-          children: [
-            for (final v in valeurs)
-              ChoiceChip(
-                label: Text(libelle(v)),
-                selected: v == choisi,
-                onSelected: (oui) => choisir(oui ? v : null),
-              ),
-          ],
-        ),
-      );
-
   Widget _titreBloc(BuildContext context, String texte) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
         child: Text(texte, style: Theme.of(context).textTheme.titleMedium),
@@ -181,8 +175,7 @@ class EcranAujourdhui extends StatelessWidget {
   String _details(Donnees d, Tache t, DateTime auj) {
     final morceaux = <String>[
       texteDuree(t.dureeMin),
-      if (t.lieu == Lieu.chezMoi) 'chez toi',
-      if (t.lieu == Lieu.avecOrdi) "devant l'ordi",
+      if (t.lieux.isNotEmpty) [for (final id in t.lieux) d.lieu(id)?.nom ?? '?'].join(' ou '),
       _texteEcheance(t, auj),
     ];
     if (t.ilFaut.isNotEmpty) morceaux.add('il te faut : ${t.ilFaut.join(', ')}');

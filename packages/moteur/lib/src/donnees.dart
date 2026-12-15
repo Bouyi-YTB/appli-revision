@@ -10,7 +10,9 @@ class Donnees {
   /// 3 : feuilles blanches, cause des erreurs.
   /// 4 : tâches et réglages.
   /// 5 : portée des tests (notions choisies, erreurs), liens des tâches.
-  static const versionFormat = 6;
+  /// 6 : jours de répétition (ronds L M M J V S D).
+  /// 7 : lieux à toi.
+  static const versionFormat = 7;
 
   final List<Matiere> matieres;
   final List<Chapitre> chapitres;
@@ -21,6 +23,9 @@ class Donnees {
   final List<FeuilleBlanche> _feuilles;
   final List<Tache> taches;
   Reglages reglages;
+
+  /// Tes lieux (« Maison », « Lycée »…), dans l'ordre où ils s'affichent.
+  final List<Lieu> lieux;
 
   /// Date du dernier export, pour rappeler de faire une sauvegarde.
   DateTime? dernierExport;
@@ -35,6 +40,7 @@ class Donnees {
     List<FeuilleBlanche>? feuilles,
     List<Tache>? taches,
     Reglages? reglages,
+    List<Lieu>? lieux,
     this.dernierExport,
   })  : matieres = matieres ?? [],
         chapitres = chapitres ?? [],
@@ -44,7 +50,8 @@ class Donnees {
         controles = controles ?? [],
         _feuilles = feuilles ?? [],
         taches = taches ?? [],
-        reglages = reglages ?? Reglages();
+        reglages = reglages ?? Reglages(),
+        lieux = lieux ?? lieuxParDefaut();
 
   /// Le journal, en lecture seule.
   List<Essai> get essais => List.unmodifiable(_essais);
@@ -264,6 +271,29 @@ class Donnees {
 
   void ajouterTache(Tache t) => taches.add(t);
 
+  // ---------- Lieux ----------
+
+  Lieu? lieu(String id) => _trouver(lieux, (l) => l.id == id);
+
+  /// id → nom, pour écrire les lieux d'une tâche.
+  Map<String, String> get nomsLieux => {for (final l in lieux) l.id: l.nom};
+
+  Lieu ajouterLieu(String nom) {
+    final l = Lieu(id: nouvelId(), nom: nom.trim());
+    lieux.add(l);
+    return l;
+  }
+
+  /// Retire le lieu de partout : des tâches (qui deviennent « n'importe
+  /// où » si c'était leur seul lieu) et du filtre « Où es-tu ? ».
+  void supprimerLieu(String id) {
+    lieux.removeWhere((l) => l.id == id);
+    for (final t in taches) {
+      t.lieux.remove(id);
+    }
+    if (reglages.filtreLieu == id) reglages.choisirLieu(null, DateTime.now());
+  }
+
   Tache? tache(String id) => _trouver(taches, (t) => t.id == id);
 
   void supprimerTache(String id) => taches.removeWhere((t) => t.id == id);
@@ -294,6 +324,7 @@ class Donnees {
         'controles': controles.map((c) => c.versJson()).toList(),
         'feuilles': _feuilles.map((f) => f.versJson()).toList(),
         'taches': taches.map((t) => t.versJson()).toList(),
+        'lieux': lieux.map((l) => l.versJson()).toList(),
         'reglages': reglages.versJson(),
       };
 
@@ -360,6 +391,7 @@ class Donnees {
       feuilles: liste('feuilles', FeuilleBlanche.depuisJson),
       taches: liste('taches', Tache.depuisJson),
       reglages: Reglages.depuisJson(j['reglages'] as Map<String, dynamic>?),
+      lieux: j['lieux'] == null ? null : liste('lieux', Lieu.depuisJson),
       dernierExport:
           j['dernierExport'] == null ? null : DateTime.parse(j['dernierExport'] as String),
     );

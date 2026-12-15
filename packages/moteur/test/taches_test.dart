@@ -9,7 +9,7 @@ void main() {
   Tache t(String titre,
           {Niveau niveau = Niveau.siTemps,
           int duree = 15,
-          Lieu lieu = Lieu.partout,
+          List<String> lieux = const [],
           DateTime? echeance,
           List<int> rep = const []}) =>
       Tache(
@@ -17,7 +17,7 @@ void main() {
           titre: titre,
           niveau: niveau,
           dureeMin: duree,
-          lieu: lieu,
+          lieux: [...lieux],
           echeance: echeance ?? lundi,
           jours: rep);
 
@@ -26,25 +26,55 @@ void main() {
     expect(x.titre, 'DM');
     expect(x.niveau, Niveau.siTemps);
     expect(x.dureeMin, 15);
-    expect(x.lieu, Lieu.partout);
+    expect(x.lieux, isEmpty); // n'importe où
     expect(x.jours, isEmpty);
     expect(x.echeance, lundi); // l'heure est retirée
   });
 
-  test('filtre lieu : les lieux s\'emboîtent', () {
-    final partout = t('a'), maison = t('b', lieu: Lieu.chezMoi), ordi = t('c', lieu: Lieu.avecOrdi);
-    expect([partout, maison, ordi].map((x) => x.faisable(Lieu.partout, null)), [true, false, false]);
-    expect([partout, maison, ordi].map((x) => x.faisable(Lieu.chezMoi, null)), [true, true, false]);
-    expect([partout, maison, ordi].map((x) => x.faisable(Lieu.avecOrdi, null)), [true, true, true]);
-    expect([partout, maison, ordi].map((x) => x.faisable(null, null)), [true, true, true]);
+  test('filtre lieu : tes lieux, plusieurs par tâche, rien = n\'importe où', () {
+    final partout = t('a'), maison = t('b', lieux: ['maison']), deux = t('c', lieux: ['maison', 'cdi']);
+    expect([partout, maison, deux].map((x) => x.faisable('cdi', null)), [true, false, true]);
+    expect([partout, maison, deux].map((x) => x.faisable('maison', null)), [true, true, true]);
+    expect([partout, maison, deux].map((x) => x.faisable('bus', null)), [true, false, false]);
+    expect([partout, maison, deux].map((x) => x.faisable(null, null)), [true, true, true]);
+  });
+
+  test('le lieu choisi s\'efface la nuit', () {
+    final r = Reglages()..choisirLieu('lycee', DateTime(2026, 12, 14, 8));
+    expect(r.lieuDuJour(DateTime(2026, 12, 14, 23, 59)), 'lycee');
+    expect(r.lieuDuJour(DateTime(2026, 12, 15, 0, 1)), isNull);
+  });
+
+  test('lieux : par défaut Maison et Lycée ; supprimer un lieu le retire des tâches', () {
+    final d = Donnees();
+    expect(d.lieux.map((l) => l.nom), ['Maison', 'Lycée']);
+    final cdi = d.ajouterLieu(' CDI ');
+    final x = t('DM', lieux: ['maison', cdi.id]);
+    d.ajouterTache(x);
+    d.reglages.choisirLieu(cdi.id, DateTime.now());
+    d.supprimerLieu(cdi.id);
+    expect(x.lieux, ['maison']);
+    expect(d.reglages.filtreLieu, isNull);
+  });
+
+  test('ancien lieu converti : devant l\'ordi = Maison + ordinateur', () {
+    Map<String, dynamic> ancienne(String lieu) => {
+          'id': lieu, 'titre': lieu, 'niveau': 'minimum', 'dureeMin': 5, 'lieu': lieu,
+          'echeance': lundi.toIso8601String(), 'creeLe': lundi.toIso8601String(),
+        };
+    expect(Tache.depuisJson(ancienne('partout')).lieux, isEmpty);
+    expect(Tache.depuisJson(ancienne('chezMoi')).lieux, ['maison']);
+    final ordi = Tache.depuisJson(ancienne('avecOrdi'));
+    expect(ordi.lieux, ['maison']);
+    expect(ordi.ilFaut, ['ordinateur']);
   });
 
   test('filtre temps et raison affichée', () {
-    final long = t('exposé', duree: 60, lieu: Lieu.avecOrdi);
+    final long = t('exposé', duree: 60, lieux: ['maison']);
     expect(long.faisable(null, 30), isFalse);
     expect(long.faisable(null, 60), isTrue);
-    expect(long.raisonPasFaisable(Lieu.chezMoi, 30),
-        "Sur l'ordi seulement · trop long (1 h)");
+    expect(long.raisonPasFaisable('lycee', 30, noms: {'maison': 'Maison'}),
+        'Seulement : Maison · trop long (1 h)');
     expect(long.raisonPasFaisable(null, null), isNull);
     expect(texteDuree(120), '2 h');
     expect(texteDuree(75), '1 h 15');
@@ -57,8 +87,8 @@ void main() {
     final dm = t('DM', niveau: Niveau.minimum, echeance: mardi);
     final poubelles = t('Poubelles', niveau: Niveau.minimum, echeance: lundi);
     final lecture = t('Lecture');
-    final ordi = t('Exposé', niveau: Niveau.minimum, lieu: Lieu.avecOrdi);
-    var j = journee([dm, poubelles, lecture, ordi], lundi, ou: Lieu.chezMoi);
+    final ordi = t('Exposé', niveau: Niveau.minimum, lieux: ['maison']);
+    var j = journee([dm, poubelles, lecture, ordi], lundi, ou: 'lycee');
     expect(j.minimum.map((x) => x.titre), ['Poubelles', 'DM']);
     expect(j.siTemps.map((x) => x.titre), ['Lecture']);
     expect(j.pasFaisable.map((x) => x.titre), ['Exposé']);
@@ -66,7 +96,7 @@ void main() {
 
     dm.cocher(lundi, true);
     poubelles.cocher(lundi, true);
-    j = journee([dm, poubelles, lecture, ordi], lundi, ou: Lieu.chezMoi);
+    j = journee([dm, poubelles, lecture, ordi], lundi, ou: 'lycee');
     expect(j.faites.length, 2);
     // L'exposé (minimum) n'est pas faisable ici, mais pas fait non plus.
     expect(j.minimumFini, isFalse);
@@ -115,7 +145,7 @@ void main() {
     final d = Donnees();
     final m = d.ajouterMatiere('Histoire');
     final c = d.ajouterChapitre(m.id, 'Croisades');
-    final x = t('Réviser', niveau: Niveau.minimum, duree: 30, lieu: Lieu.chezMoi, rep: [1, 4])
+    final x = t('Réviser', niveau: Niveau.minimum, duree: 30, lieux: ['maison'], rep: [1, 4])
       ..ilFaut.add('cahier d\'histoire')
       ..chapitreId = c.id
       ..groupe = 'g1';
@@ -123,13 +153,15 @@ void main() {
     d.ajouterTache(x);
     d.reglages
       ..optionsTache = 'A'
-      ..filtreLieu = Lieu.chezMoi
+      ..filtreLieu = 'maison'
+      ..filtreLieuLe = lundi
       ..filtreMinutes = 30;
     final d2 = Donnees.depuisTexte(d.versTexte());
     final y = d2.taches.single;
     expect(y.versJson(), x.versJson());
     expect(d2.reglages.optionsTache, 'A');
-    expect(d2.reglages.filtreLieu, Lieu.chezMoi);
+    expect(d2.reglages.lieuDuJour(lundi), 'maison');
+    expect(d2.lieux.map((l) => l.nom), ['Maison', 'Lycée']);
     expect(d2.reglages.filtreMinutes, 30);
 
     // Ancien format (version 5) : « chaqueSemaine » = le jour de l'échéance.

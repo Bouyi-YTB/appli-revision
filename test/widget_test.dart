@@ -182,7 +182,7 @@ void main() {
     final t = st.donnees.taches.single;
     expect(t.niveau, Niveau.minimum);
     expect(t.dureeMin, 5);
-    expect(t.lieu, Lieu.partout); // valeur par défaut
+    expect(t.lieux, isEmpty); // n'importe où par défaut
     expect(find.text('Sortir les poubelles'), findsOneWidget);
     expect(find.textContaining("5 min · pour aujourd'hui"), findsOneWidget);
 
@@ -193,23 +193,43 @@ void main() {
     expect(find.text('Rien à faire : minimum fini.'), findsOneWidget);
   });
 
-  testWidgets('filtre « Où es-tu ? » : une tâche avec l\'ordi passe en pas faisable', (tester) async {
+  testWidgets('filtre « Où es-tu ? » : au lycée, une tâche de la maison passe en pas possible', (tester) async {
     final st = StockageMemoire();
     st.donnees.ajouterTache(Tache(
-        id: 'e', titre: 'Exposé', niveau: Niveau.minimum, lieu: Lieu.avecOrdi, echeance: lundi)
+        id: 'e', titre: 'Exposé', niveau: Niveau.minimum, lieux: ['maison'], echeance: lundi)
       ..ilFaut.add('Léo'));
     await tester.pumpWidget(MaterialApp(home: EcranAujourdhui(stockage: st, jour: lundi)));
     expect(find.text('Exposé'), findsOneWidget);
-    expect(find.textContaining("devant l'ordi · pour aujourd'hui · il te faut : Léo"), findsOneWidget);
-    await tester.tap(find.text('Chez moi'));
+    expect(find.textContaining("Maison · pour aujourd'hui · il te faut : Léo"), findsOneWidget);
+    await tester.tap(find.text('Lycée'));
     await tester.pumpAndSettle();
-    expect(st.donnees.reglages.filtreLieu, Lieu.chezMoi);
+    expect(st.donnees.reglages.lieuDuJour(lundi), 'lycee');
     expect(find.text('Pas possible maintenant (1)'), findsOneWidget);
     expect(find.text('Rien à faire ici.'), findsOneWidget);
     expect(find.text('Exposé'), findsNothing); // replié
     await tester.tap(find.text('Pas possible maintenant (1)'));
     await tester.pumpAndSettle();
-    expect(find.text("Sur l'ordi seulement"), findsOneWidget);
+    expect(find.text('Seulement : Maison'), findsOneWidget);
+  });
+
+  testWidgets('fiche tâche : plusieurs lieux, et un nouveau lieu', (tester) async {
+    tester.view.physicalSize = const Size(1080, 3000);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final st = StockageMemoire();
+    await tester.pumpWidget(MaterialApp(home: EcranTache(stockage: st, jour: lundi)));
+    await tester.enterText(find.byType(TextField).first, 'DM');
+    await tester.tap(find.text('Maison'));
+    await tester.tap(find.text('Lieu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'CDI');
+    await tester.tap(find.text('Ajouter').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    final cdi = st.donnees.lieux.last;
+    expect(cdi.nom, 'CDI');
+    expect(st.donnees.taches.single.lieux, ['maison', cdi.id]);
   });
 
   testWidgets('curseur « Combien de temps as-tu » : accroche sur les crans', (tester) async {
@@ -279,7 +299,7 @@ void main() {
     st.donnees.ajouterTache(Tache(id: 'x', titre: 'Ancienne', echeance: lundi)..ilFaut.add('cahier de maths'));
     await tester.pumpWidget(MaterialApp(home: EcranTache(stockage: st, jour: lundi)));
     // B par défaut : les options se voient sans rien ouvrir.
-    expect(find.text('Où ?'), findsOneWidget);
+    expect(find.text('Où ? (rien = partout)'), findsOneWidget);
     expect(find.widgetWithText(ExpansionTile, 'Options'), findsNothing);
     expect(find.text('cahier de maths'), findsOneWidget); // déjà utilisé : proposé
 
@@ -289,7 +309,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(st.donnees.reglages.optionsTache, 'A');
     expect(find.widgetWithText(ExpansionTile, 'Options'), findsOneWidget);
-    expect(find.text('Où ?'), findsNothing);
+    expect(find.text('Où ? (rien = partout)'), findsNothing);
 
     await tester.tap(find.text('Options'));
     await tester.pumpAndSettle();
