@@ -32,6 +32,7 @@ jobs:
           sed -i 's/android:label="[^"]*"/android:label="🐒"/' android/app/src/main/AndroidManifest.xml
           cp -r icons/. android/app/src/main/res/
           python3 ci/patch_manifest.py
+          python3 ci/patch_gradle.py
           mkdir -p ~/.android
           cp signing/debug.keystore ~/.android/debug.keystore
 
