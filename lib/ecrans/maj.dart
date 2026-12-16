@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ota_update/ota_update.dart';
 
 import '../maj/mise_a_jour.dart';
+import 'maj_muscu.dart';
 
 /// Écran « Mettre à jour l'appli » : vérifie s'il y a une version plus
 /// récente et l'installe en un bouton. Les données restent.
@@ -126,6 +127,8 @@ class _EcranMiseAJourState extends State<EcranMiseAJour> {
           Text('Tes données restent sur le téléphone pendant la mise à jour. '
               'La première fois, Android peut demander d\'autoriser l\'installation depuis cette appli.',
               style: theme.textTheme.bodySmall),
+          const SizedBox(height: 32),
+          const CarteMuscu(),
         ],
       ),
     );
