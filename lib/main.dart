@@ -36,9 +36,12 @@ class Exo {
   final String nom;
   final int sets;
   final String reps;
+  final int bloc;
+  final String why;
   final String how;
   final String tip;
-  const Exo(this.nom, this.sets, this.reps, this.how, this.tip);
+  const Exo(
+      this.nom, this.sets, this.reps, this.bloc, this.why, this.how, this.tip);
 }
 
 class Seance {
@@ -54,29 +57,35 @@ class Seance {
 
 const Seance seanceA = Seance(
   "A",
-  "Séance A : pousser, tirer, jambes",
-  "Lundi et vendredi",
-  "40 min",
-  "Pompes, dos, épaules, biceps et jambes avec ton sac à dos.",
+  "Lundi : pousser et tirer",
+  "Lundi",
+  "25 min",
+  "Pompes, dos, épaules, biceps et triceps avec ton sac à dos.",
   [
     Exo(
       "Pompes pieds sur une marche",
       3,
       "10–20",
-      "Mains sous les épaules, pieds sur la marche de l'escalier, corps droit. Descends la poitrine près du sol, puis remonte sans cambrer le dos.",
-      "Arrête chaque série à 1 ou 2 répétitions de l'échec. Si c'est trop dur, garde les pieds au sol.",
+      1,
+      "Pectoraux, épaules et triceps : un torse plus large et des bras plus forts. Les pieds en hauteur travaillent surtout le haut des pectoraux.",
+      "Mains sous les épaules, pieds sur la marche, corps droit. Descends la poitrine près du sol, puis remonte sans cambrer le dos.",
+      "Arrête à 1 ou 2 répétitions de l'échec. Trop dur ? Garde les pieds au sol.",
     ),
     Exo(
       "Rowing penché avec le sac à dos",
       3,
       "10–15",
-      "Sac chargé de livres tenu par les deux anses. Jambes un peu fléchies, dos plat, buste penché. Tire le sac vers le bas du ventre en serrant les omoplates, puis redescends lentement.",
+      1,
+      "Dos et biceps : un dos plus large et plus épais, qui donne de la carrure et redresse la posture.",
+      "Sac chargé de livres tenu par les deux anses, jambes un peu fléchies, dos plat, buste penché. Tire le sac vers le bas du ventre en serrant les omoplates, puis redescends lentement.",
       "Charge le sac pour que 12 à 15 répétitions soient difficiles. N'arrondis jamais le dos.",
     ),
     Exo(
-      "Pike push-ups (épaules)",
+      "Pike push-ups",
       3,
       "6–12",
+      2,
+      "Épaules : c'est le « développé » des épaules, pour les rendre plus fortes et plus rondes.",
       "Hanches en l'air, corps en V inversé, mains et pieds au sol. Descends la tête entre les mains, puis pousse pour remonter.",
       "Pour plus dur : pose les pieds sur la marche.",
     ),
@@ -84,44 +93,109 @@ const Seance seanceA = Seance(
       "Pullover allongé avec le sac",
       3,
       "10–15",
+      2,
+      "Grand dorsal (le muscle qui élargit le dos) et pectoraux. Il remplace les tractions pour la largeur du dos.",
       "Allongé sur le dos, sac tenu à deux mains, bras tendus au-dessus de la poitrine. Descends le sac derrière la tête en gardant les bras presque tendus, puis remonte.",
-      "Travaille le dos et la largeur du haut du corps. Mouvement lent, sans cambrer.",
+      "Mouvement lent, sans cambrer le dos.",
     ),
     Exo(
       "Curl biceps avec le sac",
-      3,
+      2,
       "10–15",
+      3,
+      "Biceps : la face avant du bras.",
       "Debout, sac tenu par les anses, coudes collés au corps. Monte le sac vers les épaules, puis redescends en 3 secondes.",
-      "Pas d'élan avec le dos. Si le sac est trop léger, ralentis la descente.",
+      "Pas d'élan avec le dos.",
     ),
     Exo(
-      "Squats avec le sac",
+      "Extension triceps avec le sac",
+      2,
+      "10–15",
+      3,
+      "Triceps : la face arrière du bras, qui fait la plus grosse part du volume du bras.",
+      "Debout ou assis, sac tenu à deux mains derrière la tête, coudes vers le haut. Tends les bras, puis redescends lentement.",
+      "Les coudes ne s'écartent pas.",
+    ),
+  ],
+);
+
+const Seance miniMardi = Seance(
+  "M1",
+  "Mardi : épaules, dos, avant-bras",
+  "Mardi",
+  "20 min",
+  "Largeur des épaules, haut du dos, force de prise.",
+  [
+    Exo(
+      "Élévations latérales avec les bidons",
+      3,
+      "15–25",
+      1,
+      "Côté des épaules (deltoïde latéral) : c'est lui qui rend les épaules larges, et ça se voit même sous un pull.",
+      "Un bidon dans chaque main, bras presque tendus. Monte jusqu'à hauteur d'épaules en menant avec les coudes, puis redescends en 2 secondes.",
+      "Pas d'élan. Si les bidons sont légers, monte à 25 répétitions et remplis-les plus.",
+    ),
+    Exo(
+      "Oiseau penché avec les bidons",
       3,
       "15–20",
-      "Sac sur la poitrine ou sur le dos, pieds largeur d'épaules. Descends jusqu'à ce que les cuisses soient parallèles au sol, puis remonte.",
-      "Genoux dans l'axe des pieds, dos droit.",
+      1,
+      "Arrière des épaules et haut du dos : des épaules plus épaisses et un dos plus droit, contre les épaules rentrées en avant.",
+      "Penché en avant, dos plat, bidons qui pendent. Ouvre les bras sur les côtés en serrant les omoplates, puis redescends.",
+      "Mouvement lent, sans balancer le buste.",
     ),
     Exo(
-      "Planche",
+      "Haussements d'épaules avec le sac",
+      2,
+      "15–20",
+      2,
+      "Trapèzes : ils donnent de la carrure entre le cou et les épaules.",
+      "Sac tenu par les anses, bras tendus. Monte les épaules vers les oreilles, pause 1 seconde, puis redescends.",
+      "Ne tourne pas les épaules, monte tout droit.",
+    ),
+    Exo(
+      "Marche du fermier",
+      2,
+      "30–40 s",
+      2,
+      "Avant-bras, force de prise, trapèzes et tronc : tu tiens plus fort et plus longtemps.",
+      "Un bidon (ou un sac) dans chaque main. Marche droit, épaules en arrière, en serrant fort.",
+      "Si c'est facile, remplis plus les bidons.",
+    ),
+    Exo(
+      "Essorer la serviette",
+      1,
+      "20 s",
       3,
-      "20–40 s",
-      "Avant-bras au sol, corps aligné de la tête aux talons, ventre et fesses serrés.",
-      "Arrête si ton bas du dos se creuse.",
+      "Avant-bras et poignets : plus de force dans les mains.",
+      "Tords la serviette le plus fort possible, puis dans l'autre sens. Si elle est mouillée, c'est encore mieux.",
+      "Les avant-bras doivent chauffer.",
+    ),
+    Exo(
+      "Pincer un gros livre",
+      1,
+      "20–30 s",
+      3,
+      "Force des doigts et de la pince, pour mieux tenir tout ce que tu attrapes.",
+      "Tiens un gros livre épais par la tranche, du bout des doigts : le pouce d'un côté, les doigts de l'autre.",
+      "Si ça devient facile, prends un livre plus épais ou plus lourd.",
     ),
   ],
 );
 
 const Seance seanceB = Seance(
   "B",
-  "Séance B : triceps, épaules, jambes",
+  "Mercredi : triceps, dos, abdos",
   "Mercredi",
-  "40 min",
-  "Triceps, côtés des épaules, dos, abdos et jambes.",
+  "25 min",
+  "Triceps, dos, côté des épaules et abdos.",
   [
     Exo(
       "Pompes diamant",
       3,
       "8–15",
+      1,
+      "Triceps surtout, et l'intérieur des pectoraux : des bras plus gros derrière.",
       "Mains rapprochées sous la poitrine, pouces et index forment un triangle. Coudes près du corps. Descends, puis pousse.",
       "Trop dur ? Fais la dernière série à genoux.",
     ),
@@ -129,149 +203,184 @@ const Seance seanceB = Seance(
       "Rowing un bras avec le sac",
       3,
       "10–15 par bras",
+      1,
+      "Dos, un côté à la fois : épaissit le dos et corrige les différences entre la gauche et la droite.",
       "Une main et un genou appuyés sur une chaise calée contre un mur. L'autre main tient une anse du sac. Tire vers la hanche, coude près du corps.",
       "Dos plat. Vérifie que la chaise ne bouge pas.",
     ),
     Exo(
       "Dips sur chaise",
-      3,
+      2,
       "8–15",
+      2,
+      "Triceps et bas des pectoraux.",
       "Mains sur le bord d'une chaise calée contre un mur, derrière toi, jambes pliées. Descends les coudes jusqu'à 90 degrés, puis pousse.",
       "Pour plus dur : jambes tendues, pieds sur la deuxième chaise. Si l'épaule fait mal, arrête.",
     ),
     Exo(
       "Élévations latérales avec les bidons",
-      4,
+      2,
       "15–25",
+      2,
+      "Côté des épaules (deltoïde latéral) : des épaules larges, visibles sous un t-shirt.",
       "Un bidon dans chaque main, bras presque tendus. Monte jusqu'à hauteur d'épaules en menant avec les coudes, puis redescends en 2 secondes.",
-      "C'est l'exercice clé pour des épaules larges. Pas d'élan : si les bidons sont légers, monte à 25 répétitions et remplis-les plus.",
+      "Pas d'élan.",
     ),
     Exo(
       "Relevés de jambes allongé",
-      3,
+      2,
       "10–15",
+      3,
+      "Bas des abdos : la partie du « six-pack » sous le nombril.",
       "Sur le dos, mains sous les fesses, jambes tendues. Monte les jambes à 90 degrés, puis redescends lentement sans toucher le sol.",
       "Garde le bas du dos plaqué au sol.",
     ),
     Exo(
-      "Montées sur marche",
+      "Planche",
+      2,
+      "20–40 s",
       3,
-      "10 par jambe",
-      "Pose le pied entier sur la marche, monte en poussant avec cette jambe, puis redescends lentement.",
-      "Pour plus dur : mets le sac sur le dos.",
-    ),
-    Exo(
-      "Mollets sur la marche",
-      3,
-      "15–20",
-      "Pointe des pieds sur le bord de la marche, tiens-toi au mur. Monte sur la pointe, puis descends lentement.",
-      "Va jusqu'en haut, puis jusqu'en bas.",
-    ),
-  ],
-);
-
-const Seance miniMardi = Seance(
-  "M1",
-  "Mini : épaules, dos, avant-bras",
-  "Mardi",
-  "15 min",
-  "Largeur des épaules, haut du dos, force de prise.",
-  [
-    Exo(
-      "Élévations latérales avec les bidons",
-      4,
-      "15–25",
-      "Un bidon dans chaque main, bras presque tendus. Monte jusqu'à hauteur d'épaules en menant avec les coudes, puis redescends en 2 secondes.",
-      "Va jusqu'à ce que ça brûle dans le côté de l'épaule.",
-    ),
-    Exo(
-      "Oiseau penché avec les bidons",
-      3,
-      "15–20",
-      "Penché en avant, dos plat, bidons qui pendent. Ouvre les bras sur les côtés en serrant les omoplates, puis redescends.",
-      "Travaille l'arrière des épaules et le haut du dos.",
-    ),
-    Exo(
-      "Haussements d'épaules avec le sac",
-      3,
-      "15–20",
-      "Sac tenu par les anses, bras tendus. Monte les épaules vers les oreilles, pause 1 seconde, puis redescends.",
-      "Travaille les trapèzes, qui donnent de la carrure.",
-    ),
-    Exo(
-      "Marche du fermier",
-      3,
-      "30–40 s",
-      "Un bidon (ou un sac) dans chaque main. Marche droit, épaules en arrière, en serrant fort.",
-      "Travaille la force de prise et les avant-bras.",
-    ),
-    Exo(
-      "Essorer la serviette",
-      3,
-      "20 s",
-      "Tords la serviette le plus fort possible, puis dans l'autre sens. Si elle est mouillée, c'est encore mieux.",
-      "Les avant-bras doivent chauffer.",
+      "Gainage : abdos profonds et tronc solide, qui protège le dos et aide tous les autres exercices.",
+      "Avant-bras au sol, corps aligné de la tête aux talons, ventre et fesses serrés.",
+      "Arrête si ton bas du dos se creuse.",
     ),
   ],
 );
 
 const Seance miniJeudi = Seance(
   "M2",
-  "Mini : abdos, bras, avant-bras",
+  "Jeudi : abdos, bras, avant-bras",
   "Jeudi",
-  "15 min",
-  "Abdominaux, triceps, biceps et force de prise.",
+  "20 min",
+  "Abdominaux, bras et force de poignet.",
   [
     Exo(
       "Crunch",
-      3,
+      2,
       "15–20",
+      1,
+      "Haut des abdos : le « six-pack » que l'on voit en premier.",
       "Sur le dos, genoux pliés, mains près des tempes. Enroule le haut du dos pour décoller les omoplates, puis redescends.",
       "Ne tire pas sur la nuque.",
     ),
     Exo(
-      "Planche latérale",
-      2,
-      "20–30 s par côté",
-      "Sur un avant-bras, corps aligné, hanches hautes.",
-      "Alterne les deux côtés.",
-    ),
-    Exo(
       "Relevés de jambes allongé",
-      3,
+      2,
       "10–15",
+      1,
+      "Bas des abdos : la partie du « six-pack » sous le nombril.",
       "Sur le dos, jambes tendues. Monte à 90 degrés, puis redescends lentement sans toucher le sol.",
       "Bas du dos plaqué au sol.",
     ),
     Exo(
-      "Extension triceps avec le sac",
-      3,
+      "Curl biceps avec le sac",
+      2,
       "10–15",
+      2,
+      "Biceps : la face avant du bras.",
+      "Debout, sac tenu par les anses, coudes collés au corps. Monte le sac vers les épaules, puis redescends en 3 secondes.",
+      "Pas d'élan avec le dos.",
+    ),
+    Exo(
+      "Extension triceps avec le sac",
+      2,
+      "10–15",
+      2,
+      "Triceps : la face arrière du bras, la plus grosse part du volume du bras.",
       "Debout ou assis, sac tenu à deux mains derrière la tête, coudes vers le haut. Tends les bras, puis redescends lentement.",
       "Les coudes ne s'écartent pas.",
     ),
     Exo(
       "Curls de poignet avec un bidon",
-      3,
+      2,
       "15–20",
+      3,
+      "Avant-bras (dessus et dessous) : plus de force de prise et des avant-bras plus gros.",
       "Avant-bras posé sur la cuisse, paume vers le haut. Plie le poignet vers toi, puis redescends. Ensuite fais la même chose paume vers le bas.",
       "Fais les deux sens pour garder des poignets équilibrés.",
     ),
     Exo(
-      "Pincer un gros livre",
+      "Planche latérale",
+      2,
+      "20–30 s par côté",
       3,
-      "20–30 s",
-      "Tiens un gros livre épais par la tranche, du bout des doigts : le pouce d'un côté, les doigts de l'autre.",
-      "Travaille la force des doigts et des avant-bras.",
+      "Côtés du ventre (obliques) : un tronc stable et solide.",
+      "Sur un avant-bras, corps aligné, hanches hautes.",
+      "Fais les deux côtés.",
+    ),
+  ],
+);
+
+const Seance seanceVendredi = Seance(
+  "V",
+  "Vendredi : jambes et abdos",
+  "Vendredi",
+  "25 min",
+  "Jambes, gainage et un tour de pompes.",
+  [
+    Exo(
+      "Squats avec le sac",
+      3,
+      "15–20",
+      1,
+      "Cuisses et fessiers : des jambes fortes, un physique équilibré, et une base pour tous les sports.",
+      "Sac sur la poitrine ou sur le dos, pieds largeur d'épaules. Descends jusqu'à ce que les cuisses soient parallèles au sol, puis remonte.",
+      "Genoux dans l'axe des pieds, dos droit.",
+    ),
+    Exo(
+      "Planche",
+      3,
+      "20–40 s",
+      1,
+      "Gainage : abdos profonds et tronc solide, qui protège le dos.",
+      "Avant-bras au sol, corps aligné de la tête aux talons, ventre et fesses serrés.",
+      "Arrête si ton bas du dos se creuse.",
+    ),
+    Exo(
+      "Montées sur marche",
+      2,
+      "10 par jambe",
+      2,
+      "Cuisses et fessiers, une jambe à la fois : force et équilibre.",
+      "Pose le pied entier sur la marche, monte en poussant avec cette jambe, puis redescends lentement.",
+      "Pour plus dur : mets le sac sur le dos.",
+    ),
+    Exo(
+      "Mollets sur la marche",
+      2,
+      "15–20",
+      2,
+      "Mollets : chevilles solides et jambes mieux proportionnées.",
+      "Pointe des pieds sur le bord de la marche, tiens-toi au mur. Monte sur la pointe, puis descends lentement.",
+      "Va jusqu'en haut, puis jusqu'en bas.",
+    ),
+    Exo(
+      "Pompes classiques",
+      2,
+      "15–25",
+      3,
+      "Pectoraux, épaules et triceps : ta base. Elles te permettent de suivre tes progrès.",
+      "Mains sous les épaules, corps droit. Descends la poitrine près du sol, puis remonte.",
+      "Arrête à 1 ou 2 répétitions de l'échec.",
+    ),
+    Exo(
+      "Planche latérale",
+      2,
+      "20–30 s par côté",
+      3,
+      "Côtés du ventre (obliques) : un tronc stable et solide.",
+      "Sur un avant-bras, corps aligné, hanches hautes.",
+      "Fais les deux côtés.",
     ),
   ],
 );
 
 const List<Seance> toutesLesSeances = [
   seanceA,
-  seanceB,
   miniMardi,
+  seanceB,
   miniJeudi,
+  seanceVendredi,
 ];
 
 const List<String> jours = [
@@ -302,14 +411,15 @@ const List<String> mois = [
 Seance? seanceDuJour(int weekday) {
   switch (weekday) {
     case 1:
-    case 5:
       return seanceA;
-    case 3:
-      return seanceB;
     case 2:
       return miniMardi;
+    case 3:
+      return seanceB;
     case 4:
       return miniJeudi;
+    case 5:
+      return seanceVendredi;
     default:
       return null;
   }
@@ -372,9 +482,9 @@ Plan planFor(int mode) {
 
 const List<List<String>> soirEcole = [
   ["18h00", "Goûter"],
-  ["18h30", "Séance (40 min) ou mini-séance (15 min)"],
-  ["19h15", "Douche"],
-  ["19h45", "Dîner"],
+  ["18h30", "Séance (25 min maximum)"],
+  ["19h00", "Douche"],
+  ["19h30", "Dîner"],
   ["Ensuite", "Devoirs et temps libre"],
   ["30 min avant le coucher", "Écrans éteints"],
 ];
@@ -770,11 +880,11 @@ class SessionsPage extends StatelessWidget {
             children: [
               Text("Semaine type", style: sH),
               SizedBox(height: 8),
-              TimeRow("Lundi", "Séance A (40 min)"),
-              TimeRow("Mardi", "Mini : épaules, dos, avant-bras (15 min)"),
-              TimeRow("Mercredi", "Séance B (40 min)"),
-              TimeRow("Jeudi", "Mini : abdos, bras, avant-bras (15 min)"),
-              TimeRow("Vendredi", "Séance A (40 min)"),
+              TimeRow("Lundi", "Pousser et tirer (25 min)"),
+              TimeRow("Mardi", "Épaules, dos, avant-bras (20 min)"),
+              TimeRow("Mercredi", "Triceps, dos, abdos (25 min)"),
+              TimeRow("Jeudi", "Abdos, bras, avant-bras (20 min)"),
+              TimeRow("Vendredi", "Jambes et abdos (25 min)"),
               TimeRow("Week-end", "Repos, travail le matin"),
             ],
           ),
@@ -815,9 +925,10 @@ class SessionsPage extends StatelessWidget {
               Text("Les règles", style: sH),
               SizedBox(height: 8),
               Bullets([
+                "Les séances de semaine durent 25 minutes maximum, échauffement compris.",
+                "Un bloc, ce sont 2 exercices enchaînés : une série du premier, 45 secondes de repos, une série du second, 45 secondes de repos, puis tu recommences. Ça fait gagner beaucoup de temps.",
                 "Chaque série s'arrête à 1 ou 2 répétitions de l'échec : tu sens que tu pourrais en faire encore une ou deux, pas plus.",
-                "Semaines 1 et 2 : 2 séries par exercice pour apprendre les gestes. Ensuite 3 séries (4 pour les élévations latérales).",
-                "Repos : 1 min 30 entre les séries.",
+                "Semaines 1 et 2 : 2 séries par exercice pour apprendre les gestes. Ensuite le nombre de séries indiqué.",
                 "Progression : quand tu atteins le haut de la fourchette sur toutes les séries, rends l'exercice plus dur (plus de livres, pieds plus hauts, mouvement plus lent).",
                 "Technique avant tout. Jamais de charge maximale. Si quelque chose fait mal, arrête.",
                 "Montre tes gestes une fois à un parent ou à ton prof d'EPS.",
@@ -892,7 +1003,13 @@ class _SessionPageState extends State<SessionPage> {
               ),
             ],
           ),
+          const SizedBox(height: 4),
+          Text("Bloc ${e.bloc}", style: sMuted),
           const SizedBox(height: 8),
+          const Text("À quoi ça sert", style: sAccent),
+          const SizedBox(height: 2),
+          Text(e.why, style: sBody),
+          const SizedBox(height: 10),
           Text(e.how, style: sBody),
           const SizedBox(height: 6),
           Text(e.tip, style: sMuted),
@@ -907,7 +1024,7 @@ class _SessionPageState extends State<SessionPage> {
                 checkmarkColor: kAccent,
                 onSelected: (v) {
                   setState(() => done[i][j] = v);
-                  if (v) startRest(90);
+                  if (v) startRest(45);
                 },
               );
             }),
@@ -934,7 +1051,7 @@ class _SessionPageState extends State<SessionPage> {
           const Panel(
             color: kCard2,
             child: Text(
-              "Échauffement, 5 min : 10 cercles d'épaules dans chaque sens, 10 pompes lentes, 10 squats sans poids.",
+              "Échauffement, 2 min : 10 cercles d'épaules dans chaque sens, 10 squats sans poids. Les exercices vont par blocs de deux : série du premier, repos 45 s, série du second, repos 45 s, puis recommence.",
               style: sBody,
             ),
           ),
@@ -965,12 +1082,16 @@ class _SessionPageState extends State<SessionPage> {
                 ),
               ),
               TextButton(
-                onPressed: () => startRest(90),
-                child: const Text("1:30"),
+                onPressed: () => startRest(45),
+                child: const Text("0:45"),
               ),
               TextButton(
-                onPressed: () => startRest(120),
-                child: const Text("2:00"),
+                onPressed: () => startRest(60),
+                child: const Text("1:00"),
+              ),
+              TextButton(
+                onPressed: () => startRest(90),
+                child: const Text("1:30"),
               ),
               if (rest > 0)
                 TextButton(onPressed: stopRest, child: const Text("Stop")),
