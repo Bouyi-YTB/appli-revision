@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'bilan_soir.dart';
 import 'modeles.dart';
 import 'taches.dart';
 
@@ -12,7 +13,8 @@ class Donnees {
   /// 5 : portée des tests (notions choisies, erreurs), liens des tâches.
   /// 6 : jours de répétition (ronds L M M J V S D).
   /// 7 : lieux à toi.
-  static const versionFormat = 7;
+  /// 8 : objectifs, bilans du soir, causes, solutions, tes cases.
+  static const versionFormat = 8;
 
   final List<Matiere> matieres;
   final List<Chapitre> chapitres;
@@ -26,6 +28,20 @@ class Donnees {
 
   /// Tes lieux (« Maison », « Lycée »…), dans l'ordre où ils s'affichent.
   final List<Lieu> lieux;
+
+  /// Tes objectifs, dans l'ordre de leur classement (le premier compte
+  /// le plus à égalité d'importance, et passe en premier dans le bilan).
+  final List<Objectif> objectifs;
+
+  /// Les cases de « Pourquoi ? » (4 de départ + les tiennes).
+  final List<Cause> causes;
+  final List<Solution> solutions;
+
+  /// Un bilan par soir (commencé ou terminé).
+  final List<BilanJour> bilans;
+
+  /// Tes cases de « Ce qui est fait » (« pause sans écran »).
+  final List<String> casesPerso;
 
   /// Date du dernier export, pour rappeler de faire une sauvegarde.
   DateTime? dernierExport;
@@ -41,6 +57,11 @@ class Donnees {
     List<Tache>? taches,
     Reglages? reglages,
     List<Lieu>? lieux,
+    List<Objectif>? objectifs,
+    List<Cause>? causes,
+    List<Solution>? solutions,
+    List<BilanJour>? bilans,
+    List<String>? casesPerso,
     this.dernierExport,
   })  : matieres = matieres ?? [],
         chapitres = chapitres ?? [],
@@ -51,7 +72,12 @@ class Donnees {
         _feuilles = feuilles ?? [],
         taches = taches ?? [],
         reglages = reglages ?? Reglages(),
-        lieux = lieux ?? lieuxParDefaut();
+        lieux = lieux ?? lieuxParDefaut(),
+        objectifs = objectifs ?? [],
+        causes = causes ?? causesParDefaut(),
+        solutions = solutions ?? [],
+        bilans = bilans ?? [],
+        casesPerso = casesPerso ?? [];
 
   /// Le journal, en lecture seule.
   List<Essai> get essais => List.unmodifiable(_essais);
@@ -271,6 +297,142 @@ class Donnees {
 
   void ajouterTache(Tache t) => taches.add(t);
 
+  // ---------- Objectifs et bilan du soir ----------
+
+  List<Objectif> get objectifsActifs => [for (final o in objectifs) if (o.actif) o];
+
+  Objectif? objectif(String id) => _trouver(objectifs, (o) => o.id == id);
+
+  Objectif ajouterObjectif(String titre, {String? pourquoi, Importance importance = Importance.important}) {
+    final o = Objectif(id: nouvelId(), titre: titre.trim(), pourquoi: pourquoi, importance: importance);
+    objectifs.add(o);
+    return o;
+  }
+
+  /// Classement : déplace un objectif actif de [ancien] à [nouveau]
+  /// (indices dans [objectifsActifs], comme ReorderableListView).
+  /// Les objectifs arrêtés passent à la fin.
+  void deplacerObjectif(int ancien, int nouveau) {
+    final actifs = objectifsActifs;
+    final arretes = [for (final o in objectifs) if (!o.actif) o];
+    if (nouveau > ancien) nouveau--;
+    actifs.insert(nouveau, actifs.removeAt(ancien));
+    objectifs
+      ..clear()
+      ..addAll(actifs)
+      ..addAll(arretes);
+  }
+
+  /// Supprime l'objectif. Les bilans passés le gardent (titre recopié).
+  void supprimerObjectif(String id) {
+    objectifs.removeWhere((o) => o.id == id);
+    for (final c in causes) {
+      c.objectifIds?.remove(id);
+    }
+  }
+
+  /// Causes proposées pour cet objectif.
+  List<Cause> causesPour(String objectifId) => [for (final c in causes) if (c.pour(objectifId)) c];
+
+  /// [objectifIds] null : pour tous les objectifs.
+  Cause ajouterCause(String texte, {List<String>? objectifIds}) {
+    final c = Cause(id: nouvelId(), texte: texte.trim(), objectifIds: objectifIds);
+    causes.add(c);
+    return c;
+  }
+
+  Solution ajouterSolution(String texte, DateTime jour, {String? objectifId}) {
+    final s = Solution(id: nouvelId(), texte: texte.trim(), creeLe: jour, objectifId: objectifId);
+    solutions.add(s);
+    return s;
+  }
+
+  /// Solutions à juger ce soir : actives et créées un soir d'avant, ou
+  /// déjà jugées ce soir (pour pouvoir changer d'avis).
+  List<Solution> solutionsEnCours(DateTime jour) {
+    final deja = bilanDu(jour)?.verdicts ?? const {};
+    return [
+      for (final s in solutions)
+        if (deja.containsKey(s.id) || (s.active && s.creeLe.isBefore(jourDe(jour)))) s
+    ];
+  }
+
+  BilanJour? bilanDu(DateTime jour) => _trouver(bilans, (b) => b.jour == jourDe(jour));
+
+  /// Le bilan de ce soir, créé s'il n'existe pas encore.
+  BilanJour bilan(DateTime jour) {
+    final b = bilanDu(jour);
+    if (b != null) return b;
+    final n = BilanJour(jour: jour);
+    bilans.add(n);
+    bilans.sort((a, b) => a.jour.compareTo(b.jour));
+    return n;
+  }
+
+  /// Compte du minimum de ce soir, avec les tâches retirées.
+  ({int fait, int total, int siTempsFait}) compte(DateTime jour) =>
+      compteDuJour(taches, jour, minimumRetire: bilanDu(jour)?.minimumRetire ?? 0);
+
+  /// Note de ce soir, calculée en direct tant que le bilan n'est pas terminé.
+  double? noteDe(DateTime jour) {
+    final b = bilanDu(jour);
+    if (b != null && b.termine) return b.note;
+    final c = compte(jour);
+    return noteDuJour(
+      reponses: b?.reponses ?? const [],
+      minimumFait: c.fait,
+      minimumTotal: c.total,
+      siTempsFait: c.siTempsFait,
+    );
+  }
+
+  /// « Terminer » : fige la note et les chiffres, et crée les solutions
+  /// écrites ce soir (« Que changer demain ? », points d'amélioration).
+  void terminerBilan(DateTime jour) {
+    final b = bilan(jour);
+    final c = compte(jour);
+    b
+      ..minimumFait = c.fait
+      ..minimumTotal = c.total
+      ..siTempsFait = c.siTempsFait
+      ..note = noteDuJour(
+          reponses: b.reponses, minimumFait: c.fait, minimumTotal: c.total, siTempsFait: c.siTempsFait);
+    if (!b.termine) {
+      for (final r in b.reponses) {
+        final t = r.changerDemain?.trim() ?? '';
+        if (t.isNotEmpty) ajouterSolution(t, jour, objectifId: r.objectifId);
+      }
+      for (final p in b.points) {
+        if (p.solution.trim().isNotEmpty) ajouterSolution(p.solution, jour);
+      }
+    }
+    // « Non, ça n'a pas marché » : plus proposée les soirs suivants.
+    for (final s in solutions) {
+      final v = b.verdicts[s.id];
+      if (v != null) s.active = v != Verdict.non;
+    }
+    b.termine = true;
+  }
+
+  /// À appeler avant de supprimer ou de reporter une tâche : une tâche du
+  /// minimum d'aujourd'hui retirée sans être faite compte comme pas faite.
+  void noterRetrait(Tache t, DateTime jour) {
+    final d = jourDe(jour);
+    if (t.niveau != Niveau.minimum || t.faiteLe(d) || !t.concerne(d)) return;
+    if (!t.repetee && t.echeance.isAfter(d)) return;
+    bilan(d).minimumRetire++;
+  }
+
+  /// Bilan de la semaine qui contient [jour].
+  Semaine semaine(DateTime jour) {
+    final lundi = lundiDe(jour);
+    final fin = lundi.add(const Duration(days: 7));
+    return Semaine(lundi, [
+      for (final b in bilans)
+        if (b.termine && !b.jour.isBefore(lundi) && b.jour.isBefore(fin)) b
+    ]);
+  }
+
   // ---------- Lieux ----------
 
   Lieu? lieu(String id) => _trouver(lieux, (l) => l.id == id);
@@ -325,6 +487,11 @@ class Donnees {
         'feuilles': _feuilles.map((f) => f.versJson()).toList(),
         'taches': taches.map((t) => t.versJson()).toList(),
         'lieux': lieux.map((l) => l.versJson()).toList(),
+        'objectifs': objectifs.map((o) => o.versJson()).toList(),
+        'causes': causes.map((c) => c.versJson()).toList(),
+        'solutions': solutions.map((s) => s.versJson()).toList(),
+        'bilans': bilans.map((b) => b.versJson()).toList(),
+        'casesPerso': casesPerso,
         'reglages': reglages.versJson(),
       };
 
@@ -392,6 +559,11 @@ class Donnees {
       taches: liste('taches', Tache.depuisJson),
       reglages: Reglages.depuisJson(j['reglages'] as Map<String, dynamic>?),
       lieux: j['lieux'] == null ? null : liste('lieux', Lieu.depuisJson),
+      objectifs: liste('objectifs', Objectif.depuisJson),
+      causes: j['causes'] == null ? null : liste('causes', Cause.depuisJson),
+      solutions: liste('solutions', Solution.depuisJson),
+      bilans: liste('bilans', BilanJour.depuisJson),
+      casesPerso: (j['casesPerso'] as List?)?.cast<String>().toList(),
       dernierExport:
           j['dernierExport'] == null ? null : DateTime.parse(j['dernierExport'] as String),
     );

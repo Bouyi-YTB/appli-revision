@@ -74,6 +74,10 @@ class Tache {
   /// Les morceaux d'une même tâche partagent ce groupe.
   String? groupe;
 
+  /// Place choisie en glissant dans son bloc (choix 1a, 16 déc.).
+  /// Null : jamais classée, elle passe après les tâches classées.
+  int? rang;
+
   final DateTime creeLe;
 
   /// Jours où la tâche a été faite. Une tâche non répétée en a au plus un.
@@ -94,6 +98,7 @@ class Tache {
     this.lien,
     List<int>? jours,
     this.groupe,
+    this.rang,
     DateTime? creeLe,
     List<DateTime>? faites,
   })  : ilFaut = ilFaut ?? [],
@@ -188,6 +193,7 @@ class Tache {
         if (lien != null) 'lien': lien,
         if (jours.isNotEmpty) 'jours': jours,
         if (groupe != null) 'groupe': groupe,
+        if (rang != null) 'rang': rang,
         'creeLe': creeLe.toIso8601String(),
         if (faites.isNotEmpty) 'faites': faites.map((f) => f.toIso8601String()).toList(),
       };
@@ -207,6 +213,7 @@ class Tache {
         lien: j['lien'] as String?,
         jours: _joursDepuisJson(j),
         groupe: j['groupe'] as String?,
+        rang: j['rang'] as int?,
         creeLe: DateTime.parse(j['creeLe'] as String),
         faites: [for (final f in (j['faites'] as List?) ?? const []) DateTime.parse(f as String)],
       );
@@ -256,6 +263,17 @@ int indexPalier(int minutes) {
   return meilleur;
 }
 
+/// Classement à la main : déplace la tâche de [ancien] à [nouveau] dans
+/// [bloc] ([nouveau] compté après le retrait, comme onReorderItem), puis
+/// numérote tout le bloc.
+void classerTaches(List<Tache> bloc, int ancien, int nouveau) {
+  final l = [...bloc];
+  l.insert(nouveau, l.removeAt(ancien));
+  for (final (i, t) in l.indexed) {
+    t.rang = i;
+  }
+}
+
 DateTime jourDe(DateTime d) => DateTime(d.year, d.month, d.day);
 
 /// Ce que montre l'écran « Aujourd'hui ».
@@ -296,6 +314,12 @@ Journee journee(Iterable<Tache> taches, DateTime jour, {String? ou, int? minutes
     }
   }
   int ordre(Tache a, Tache b) {
+    final ra = a.rang, rb = b.rang;
+    if (ra != null || rb != null) {
+      if (ra == null) return 1;
+      if (rb == null) return -1;
+      if (ra != rb) return ra.compareTo(rb);
+    }
     final ea = a.repetee ? jourDe(jour) : a.echeance;
     final eb = b.repetee ? jourDe(jour) : b.echeance;
     final c = ea.compareTo(eb);
@@ -323,7 +347,22 @@ class Reglages {
   /// Dernier « Combien de temps as-tu ? » (null = pas de limite).
   int? filtreMinutes;
 
-  Reglages({this.optionsTache = 'B', this.filtreLieu, this.filtreLieuLe, this.filtreMinutes});
+  /// Note du jour affichée « sur 20 » ou « sur 5 » (l'élève veut tester
+  /// les deux, 12 déc.). La note est toujours calculée sur 20.
+  String echelle;
+
+  /// Heure du bandeau « C'est l'heure de ton bilan », en minutes après
+  /// minuit. 20 h 30 par défaut (élève, 12 déc.).
+  int heureBilan;
+
+  Reglages({
+    this.optionsTache = 'B',
+    this.filtreLieu,
+    this.filtreLieuLe,
+    this.filtreMinutes,
+    this.echelle = '20',
+    this.heureBilan = 20 * 60 + 30,
+  });
 
   /// Le lieu choisi aujourd'hui, ou null.
   String? lieuDuJour(DateTime jour) =>
@@ -339,6 +378,8 @@ class Reglages {
         if (filtreLieu != null) 'filtreLieu': filtreLieu,
         if (filtreLieuLe != null) 'filtreLieuLe': filtreLieuLe!.toIso8601String(),
         if (filtreMinutes != null) 'filtreMinutes': filtreMinutes,
+        'echelle': echelle,
+        'heureBilan': heureBilan,
       };
 
   factory Reglages.depuisJson(Map<String, dynamic>? j) => j == null
@@ -349,6 +390,8 @@ class Reglages {
           filtreLieu: j['filtreLieuLe'] == null ? null : j['filtreLieu'] as String?,
           filtreLieuLe: j['filtreLieuLe'] == null ? null : DateTime.parse(j['filtreLieuLe'] as String),
           filtreMinutes: j['filtreMinutes'] as int?,
+          echelle: j['echelle'] as String? ?? '20',
+          heureBilan: j['heureBilan'] as int? ?? 20 * 60 + 30,
         );
 }
 

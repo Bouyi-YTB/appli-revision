@@ -5,6 +5,7 @@ import '../stockage/stockage.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'bandeaux.dart';
+import 'bilan_soir.dart';
 import 'curseur_temps.dart';
 import 'lieux.dart';
 import 'minuteur.dart';
@@ -23,7 +24,10 @@ class EcranAujourdhui extends StatelessWidget {
   /// Pour les tests : le jour affiché (sinon, aujourd'hui).
   final DateTime? jour;
 
-  const EcranAujourdhui({super.key, required this.stockage, this.jour});
+  /// Pour les tests : l'heure, en minutes après minuit.
+  final int? heureTest;
+
+  const EcranAujourdhui({super.key, required this.stockage, this.jour, this.heureTest});
 
   Future<void> _ouvrir(BuildContext context, {Tache? tache}) => Navigator.push(
         context,
@@ -58,6 +62,15 @@ class EcranAujourdhui extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 96),
             children: [
               Bandeaux(stockage: stockage),
+              ?_bandeauBilan(context, d, auj),
+              if (d.objectifsActifs.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Text(
+                    'Objectifs : ${d.objectifsActifs.map((o) => o.titre).join(' · ')}',
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+                ),
               if (d.lieux.isNotEmpty) ...[
                 _titreFiltre(context, 'Où es-tu ?'),
                 // Un 2e appui enlève le choix ; appui long : renommer, supprimer.
@@ -96,14 +109,14 @@ class EcranAujourdhui extends StatelessWidget {
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ),
-              for (final t in j.minimum) _ligne(context, d, t, auj),
+              _classable(context, d, j.minimum, auj),
               // Un bloc vide ne s'affiche pas : rien à dérouler pour rien.
               if (j.siTemps.isNotEmpty)
                 _repli(
                   context,
                   titre: "Si j'ai le temps (${j.siTemps.length})",
                   ouvert: siTempsOuvert,
-                  enfants: [for (final t in j.siTemps) _ligne(context, d, t, auj)],
+                  enfants: [_classable(context, d, j.siTemps, auj)],
                 ),
               if (j.pasFaisable.isNotEmpty)
                 _repli(
@@ -127,6 +140,28 @@ class EcranAujourdhui extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  /// Après l'heure du rappel (20 h 30 par défaut), tant que le bilan
+  /// de ce soir n'est pas terminé.
+  Widget? _bandeauBilan(BuildContext context, Donnees d, DateTime auj) {
+    final b = d.bilanDu(auj);
+    if (b != null && b.termine) return null;
+    final now = DateTime.now();
+    // En test (jour imposé), pas de bandeau sans heure imposée.
+    final minutes = heureTest ?? (jour == null ? now.hour * 60 + now.minute : null);
+    if (minutes == null || minutes < d.reglages.heureBilan) return null;
+    final reprendre = b != null && b.commence;
+    return MaterialBanner(
+      content: Text(reprendre ? 'Ton bilan est commencé.' : "C'est l'heure de ton bilan."),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.push(context,
+              MaterialPageRoute(builder: (_) => EcranBilanSoir(stockage: stockage, jour: auj))),
+          child: Text(reprendre ? 'Reprendre' : 'Commencer'),
+        ),
+      ],
     );
   }
 
@@ -185,12 +220,35 @@ class EcranAujourdhui extends StatelessWidget {
   String _texteEcheance(Tache t, DateTime auj) {
     if (t.texteRepetition case final r?) return r;
     final n = t.echeance.difference(auj).inDays;
+    // Tâche liée à un contrôle, prévue la veille (choix 2a, 16 déc.).
+    final ctrl = t.controleId == null ? null : stockage.donnees.controle(t.controleId!);
+    if (ctrl != null && n <= 0 && jourDe(ctrl.date).difference(auj).inDays == 1) {
+      return 'pour ce soir · contrôle demain';
+    }
     if (n < -1) return 'en retard (${texteDateCourte(t.echeance)})';
     if (n == -1) return 'en retard (hier)';
     if (n == 0) return "pour aujourd'hui";
     if (n == 1) return 'pour demain';
     return 'pour ${texteDateCourte(t.echeance)}';
   }
+
+  /// Un bloc qu'on classe en gardant le doigt appuyé sur une tâche puis
+  /// en la glissant (choix 1a, 16 déc.).
+  Widget _classable(BuildContext context, Donnees d, List<Tache> bloc, DateTime auj) =>
+      ReorderableListView(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        buildDefaultDragHandles: false,
+        onReorderItem: (a, n) => stockage.changer((_) => classerTaches(bloc, a, n)),
+        children: [
+          for (final (i, t) in bloc.indexed)
+            ReorderableDelayedDragStartListener(
+              key: ValueKey(t.id),
+              index: i,
+              child: _ligne(context, d, t, auj),
+            ),
+        ],
+      );
 
   Widget _ligne(BuildContext context, Donnees d, Tache t, DateTime auj,
       {String? raison, bool faite = false}) {

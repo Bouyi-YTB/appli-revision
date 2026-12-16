@@ -440,9 +440,13 @@ class _EcranTacheState extends State<EcranTache> {
           ],
           onChanged: (v) => setState(() {
             _controleId = v;
-            // L'échéance devient la date du contrôle.
+            // L'échéance devient la veille du contrôle : c'est à finir le
+            // soir d'avant (choix 2a de l'élève, 16 déc.).
             final c = v == null ? null : d.controle(v);
-            if (c != null && !jourDe(c.date).isBefore(_auj)) _echeance = jourDe(c.date);
+            if (c != null && !jourDe(c.date).isBefore(_auj)) {
+              final veille = jourDe(c.date).subtract(const Duration(days: 1));
+              _echeance = veille.isBefore(_auj) ? _auj : veille;
+            }
           }),
         ),
       ),

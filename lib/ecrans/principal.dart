@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../stockage/stockage.dart';
 import 'accueil.dart';
 import 'aujourdhui.dart';
+import 'bilan.dart';
 
 /// Les 3 onglets, sous le pouce : Aujourd'hui (le plus utilisé, à gauche),
 /// Matières, Bilan. On passe de l'un à l'autre en appuyant en bas ou en
@@ -34,7 +35,7 @@ class _EcranPrincipalState extends State<EcranPrincipal> {
         children: [
           _GarderEnVie(EcranAujourdhui(stockage: widget.stockage)),
           _GarderEnVie(EcranAccueil(stockage: widget.stockage)),
-          const _BilanBientot(),
+          _GarderEnVie(EcranBilan(stockage: widget.stockage)),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -51,21 +52,6 @@ class _EcranPrincipalState extends State<EcranPrincipal> {
       ),
     );
   }
-}
-
-class _BilanBientot extends StatelessWidget {
-  const _BilanBientot();
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Bilan')),
-        body: const Center(
-          child: Padding(
-            padding: EdgeInsets.all(32),
-            child: Text('Le bilan arrive bientôt.', textAlign: TextAlign.center),
-          ),
-        ),
-      );
 }
 
 /// Garde un onglet en mémoire quand on glisse vers un autre (position de

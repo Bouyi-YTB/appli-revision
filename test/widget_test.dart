@@ -1,5 +1,7 @@
 import 'package:appli_revision/ecrans/accueil.dart';
 import 'package:appli_revision/ecrans/aujourdhui.dart';
+import 'package:appli_revision/ecrans/bilan.dart';
+import 'package:appli_revision/ecrans/bilan_soir.dart';
 import 'package:appli_revision/ecrans/tache.dart';
 import 'package:appli_revision/ecrans/ronds_jours.dart';
 import 'package:appli_revision/ecrans/principal.dart';
@@ -430,7 +432,93 @@ void main() {
     expect(t.chapitreId, c.id);
     expect(t.notionIds, [n.id]);
     expect(t.controleId, ctrl.id);
-    expect(t.echeance, DateTime(2026, 12, 18)); // échéance = date du contrôle
+    expect(t.echeance, DateTime(2026, 12, 17)); // la veille du contrôle (2a)
     expect(t.lien, 'exemple.fr/cours.pdf');
+  });
+
+  testWidgets('bilan du soir : objectif, cause, case, solution, note', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final st = StockageMemoire();
+    final mardi = DateTime(2026, 12, 15);
+    final o = st.donnees.ajouterObjectif('Ne pas scroller', importance: Importance.principal);
+    st.donnees.ajouterTache(nouvelleTache('DM', echeance: mardi)..niveau = Niveau.minimum);
+    await tester.pumpWidget(MaterialApp(home: EcranBilanSoir(stockage: st, jour: mardi)));
+
+    // 1. L'objectif : partiellement, une cause, « Que changer demain ? ».
+    expect(find.text('Ne pas scroller'), findsOneWidget);
+    expect(find.text('Note : 0 sur 20'), findsOneWidget); // minimum pas fait : 0
+    await tester.tap(find.text('Partiellement'));
+    await tester.pump();
+    await tester.tap(find.text('Fatigue'));
+    await tester.enterText(find.widgetWithText(TextField, 'Que changer demain ?'), 'Me coucher tôt');
+    await tester.pump();
+    expect(find.text('Note : 3 sur 20'), findsOneWidget); // 0,6 × 5 + 0,4 × 0
+    await tester.tap(find.text('Suivant'));
+    await tester.pumpAndSettle();
+
+    // 2. Ce qui est fait : cocher le DM ici, ajouter une case à soi.
+    expect(find.text('Minimum du jour : 0 sur 1'), findsOneWidget);
+    await tester.tap(find.text('DM'));
+    await tester.pump();
+    expect(find.text('Note : 11 sur 20'), findsOneWidget); // 0,6 × 5 + 0,4 × 20
+    await tester.tap(find.text('Case'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Goûter');
+    await tester.tap(find.text('Ajouter'));
+    await tester.pumpAndSettle();
+    expect(st.donnees.casesPerso, ['Goûter']);
+    expect(st.donnees.bilanDu(mardi)!.casesCochees, ['Goûter']);
+
+    // 3 à 6 : passer.
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.text('Suivant'));
+      await tester.pumpAndSettle();
+    }
+    // 7. Ton bilan.
+    expect(find.text('Ton bilan'), findsOneWidget);
+    expect(find.textContaining('Objectif principal, Ne pas scroller : partiellement. Cause : fatigue.'),
+        findsOneWidget);
+    await tester.tap(find.text('Terminer'));
+    await tester.pumpAndSettle();
+    final b = st.donnees.bilanDu(mardi)!;
+    expect(b.termine, isTrue);
+    expect(b.note, 11);
+    expect(st.donnees.solutions.single.texte, 'Me coucher tôt');
+    expect(st.donnees.solutions.single.objectifId, o.id);
+  });
+
+  testWidgets('onglet Bilan : objectifs, historique ; bandeau à 20 h 30', (tester) async {
+    final st = StockageMemoire();
+    final mardi = DateTime(2026, 12, 15);
+    st.donnees.ajouterObjectif('Sport', importance: Importance.secondaire);
+    await tester.pumpWidget(MaterialApp(home: EcranBilan(stockage: st, jour: mardi)));
+    expect(find.text('Commencer mon bilan'), findsOneWidget);
+    expect(find.text('Sport'), findsOneWidget);
+    expect(find.text('Secondaire'), findsOneWidget);
+    expect(find.text('Aucun bilan terminé.'), findsOneWidget);
+
+    st.donnees.bilan(mardi).reponses.add(ReponseObjectif(
+        objectifId: st.donnees.objectifs.single.id,
+        titre: 'Sport',
+        importance: Importance.secondaire,
+        reussite: Reussite.reussi));
+    await st.changer((d) => d.terminerBilan(mardi));
+    await tester.pump();
+    expect(find.text('Ce soir : 20 sur 20'), findsOneWidget);
+    expect(find.text('Secondaire · réussi 1 fois sur 1'), findsOneWidget);
+    expect(find.text('Objectifs : 1 réussi sur 1'), findsOneWidget);
+
+    // Bandeau sur Aujourd'hui : rien à 20 h, présent à 20 h 30 si pas terminé.
+    final mercredi = DateTime(2026, 12, 16);
+    await tester.pumpWidget(MaterialApp(home: EcranAujourdhui(stockage: st, jour: mercredi, heureTest: 20 * 60)));
+    expect(find.text("C'est l'heure de ton bilan."), findsNothing);
+    expect(find.text('Objectifs : Sport'), findsOneWidget);
+    await tester.pumpWidget(
+        MaterialApp(home: EcranAujourdhui(stockage: st, jour: mercredi, heureTest: 20 * 60 + 30)));
+    expect(find.text("C'est l'heure de ton bilan."), findsOneWidget);
+    await tester.pumpWidget(MaterialApp(home: EcranAujourdhui(stockage: st, jour: mardi, heureTest: 22 * 60)));
+    expect(find.text("C'est l'heure de ton bilan."), findsNothing); // mardi : terminé
   });
 }
