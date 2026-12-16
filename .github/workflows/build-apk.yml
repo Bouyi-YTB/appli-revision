@@ -29,8 +29,10 @@ jobs:
 
       - name: Nom de l'appli et icone
         run: |
-          sed -i 's/android:label="[^"]*"/android:label="Mon plan muscu"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="🐒"/' android/app/src/main/AndroidManifest.xml
           cp -r icons/. android/app/src/main/res/
+          mkdir -p ~/.android
+          cp signing/debug.keystore ~/.android/debug.keystore
 
       - run: flutter pub get
 
@@ -40,6 +42,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: plan-muscu-${{ github.run_number }}
-          name: Mon plan muscu, version ${{ github.run_number }}
+          name: 🐒 version ${{ github.run_number }}
           make_latest: false
           files: build/app/outputs/flutter-apk/app-release.apk

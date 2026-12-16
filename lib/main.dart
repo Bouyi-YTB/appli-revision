@@ -437,7 +437,7 @@ class MuscuApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: "Mon plan muscu",
+      title: "🐒",
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,

@@ -1,4 +1,4 @@
-# Mon plan muscu
+# 🐒
 
 Appli Android (Flutter) : programme de musculation à la maison sans matériel, repas, sommeil et suivi.
 Cette branche (`mon-plan-muscu`) ne contient que cette appli.
