@@ -1,8 +1,10 @@
-// Mon plan muscu : appli Flutter en un seul fichier, sans paquet externe.
-// Colle ce fichier dans DartPad, Zapp ou Coddy (lib/main.dart) et lance-le.
+// 🐒 : appli Flutter pour Android, avec mise à jour en un bouton.
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:ota_update/ota_update.dart';
 
 // ---------------------------------------------------------------
 // Couleurs et styles
@@ -25,7 +27,102 @@ const TextStyle sMuted = TextStyle(fontSize: 13, height: 1.4, color: kMuted);
 const TextStyle sAccent =
     TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kAccent);
 
-void main() => runApp(const MuscuApp());
+void main() {
+  runApp(const MuscuApp());
+  maj.verifier();
+}
+
+// ---------------------------------------------------------------
+// Mise à jour en un bouton
+// Les versions sont publiées sur GitHub sous le nom plan-muscu-N.
+// Le numéro N est aussi le numéro de version de l'appli installée.
+// ---------------------------------------------------------------
+const int kBuild = int.fromEnvironment('BUILD', defaultValue: 0);
+const String kDepot = 'Bouyi-YTB/appli-revision';
+const String kPrefixe = 'plan-muscu-';
+
+class Maj extends ChangeNotifier {
+  // 'rien' | 'cherche' | 'a_jour' | 'dispo' | 'telecharge' | 'installe' | 'echec'
+  String etat = 'rien';
+  int? numero;
+  String? url;
+  double? progres;
+  String detail = '';
+  StreamSubscription<OtaEvent>? _abo;
+
+  void _set(String e, {String d = '', double? p}) {
+    etat = e;
+    detail = d;
+    progres = p;
+    notifyListeners();
+  }
+
+  Future<void> verifier() async {
+    if (etat == 'cherche' || etat == 'telecharge') return;
+    _set('cherche');
+    try {
+      final c = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+      final req = await c.getUrl(
+          Uri.parse('https://api.github.com/repos/$kDepot/releases?per_page=40'));
+      req.headers.set('Accept', 'application/vnd.github+json');
+      req.headers.set('User-Agent', 'plan-muscu');
+      final res = await req.close().timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) {
+        throw Exception('GitHub ${res.statusCode}');
+      }
+      final corps = await res.transform(utf8.decoder).join();
+      c.close();
+      int meilleur = 0;
+      String? lien;
+      for (final j in (jsonDecode(corps) as List)) {
+        final tag = (j['tag_name'] ?? '') as String;
+        if (!tag.startsWith(kPrefixe)) continue;
+        final n = int.tryParse(tag.substring(kPrefixe.length)) ?? 0;
+        for (final a in (j['assets'] as List)) {
+          final nom = (a['name'] ?? '') as String;
+          if (nom.endsWith('.apk') && n > meilleur) {
+            meilleur = n;
+            lien = a['browser_download_url'] as String;
+          }
+        }
+      }
+      numero = meilleur;
+      url = lien;
+      if (lien != null && meilleur > kBuild) {
+        _set('dispo');
+      } else {
+        _set('a_jour');
+      }
+    } catch (e) {
+      _set('echec', d: 'Pas de réseau ?');
+    }
+  }
+
+  void installer() {
+    final u = url;
+    if (u == null) return;
+    _set('telecharge', p: 0);
+    _abo?.cancel();
+    _abo = OtaUpdate().execute(u, destinationFilename: 'muscu.apk').listen(
+      (e) {
+        switch (e.status) {
+          case OtaStatus.DOWNLOADING:
+            final v = (double.tryParse(e.value ?? '') ?? 0) / 100;
+            _set('telecharge', d: '${e.value ?? ''} %', p: v);
+          case OtaStatus.INSTALLING:
+          case OtaStatus.INSTALLATION_DONE:
+            _set('installe');
+          default:
+            _set('echec', d: 'Échec du téléchargement.');
+        }
+      },
+      onError: (Object e) => _set('echec', d: 'Échec du téléchargement.'),
+    );
+  }
+}
+
+final Maj maj = Maj();
+
 
 // ---------------------------------------------------------------
 // Données : séances (rien à acheter)
@@ -625,6 +722,100 @@ class _HomeState extends State<Home> {
 // ---------------------------------------------------------------
 // Petits composants
 // ---------------------------------------------------------------
+class MajCard extends StatelessWidget {
+  const MajCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: maj,
+      builder: (context, _) {
+        switch (maj.etat) {
+          case 'dispo':
+            return Panel(
+              color: kAccentSoft,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text("Nouvelle version disponible", style: sH),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: maj.installer,
+                    icon: const Icon(Icons.system_update),
+                    label: const Text("Mettre à jour"),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: kAccent,
+                      minimumSize: const Size.fromHeight(52),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          case 'telecharge':
+            return Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("Téléchargement… ${maj.detail}", style: sH),
+                  const SizedBox(height: 10),
+                  LinearProgressIndicator(
+                    value: maj.progres,
+                    color: kAccent,
+                    backgroundColor: kCard2,
+                  ),
+                ],
+              ),
+            );
+          case 'installe':
+            return const Panel(
+              child: Text(
+                "Android te demande de confirmer : appuie sur « Installer ».",
+                style: sH,
+              ),
+            );
+          case 'echec':
+            return Panel(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      maj.detail.isEmpty ? "Échec." : maj.detail,
+                      style: sMuted,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: maj.verifier,
+                    child: const Text("Réessayer"),
+                  ),
+                ],
+              ),
+            );
+          case 'a_jour':
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      "À jour · version ${kBuild == 0 ? '?' : kBuild}",
+                      style: sMuted,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: maj.verifier,
+                    child: const Text("Vérifier"),
+                  ),
+                ],
+              ),
+            );
+          default:
+            return const SizedBox.shrink();
+        }
+      },
+    );
+  }
+}
+
 class Panel extends StatelessWidget {
   final Widget child;
   final Color? color;
@@ -739,6 +930,7 @@ class TodayPage extends StatelessWidget {
           title: "${jours[now.weekday - 1]} ${now.day} ${mois[now.month - 1]}",
           subtitle: "Ton plan du jour",
           children: [
+            const MajCard(),
             if (!weekend)
               Panel(
                 child: Column(

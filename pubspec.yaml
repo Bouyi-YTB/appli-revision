@@ -9,6 +9,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  ota_update: ^7.1.0
 
 flutter:
   uses-material-design: true

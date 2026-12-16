@@ -31,12 +31,16 @@ jobs:
         run: |
           sed -i 's/android:label="[^"]*"/android:label="🐒"/' android/app/src/main/AndroidManifest.xml
           cp -r icons/. android/app/src/main/res/
+          python3 ci/patch_manifest.py
           mkdir -p ~/.android
           cp signing/debug.keystore ~/.android/debug.keystore
 
       - run: flutter pub get
 
-      - run: flutter build apk --release
+      - run: |
+          flutter build apk --release \
+            --build-number=${{ github.run_number }} \
+            --dart-define=BUILD=${{ github.run_number }}
 
       - name: Publier l'APK
         uses: softprops/action-gh-release@v2
