@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:ota_update/ota_update.dart';
+import 'poses.dart';
 
 // ---------------------------------------------------------------
 // Couleurs et styles
@@ -816,6 +817,126 @@ class MajCard extends StatelessWidget {
   }
 }
 
+class PosePainter extends CustomPainter {
+  final List<Cmd> cmds;
+  const PosePainter(this.cmds);
+
+  static const List<double> _largeur = [2.6, 2.0, 2.0, 1.0, 1.3];
+
+  Color _couleur(int role) {
+    switch (role) {
+      case 0:
+        return kText;
+      case 1:
+        return kMuted;
+      case 3:
+        return const Color(0x55A89E94);
+      default:
+        return kAccent;
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 100.0;
+    canvas.clipRect(Offset.zero & size);
+    for (final c in cmds) {
+      final p = c.p;
+      final trait = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = _largeur[c.role] * k
+        ..color = _couleur(c.role);
+      final plein = Paint()
+        ..style = PaintingStyle.fill
+        ..color = _couleur(c.role);
+      switch (c.k) {
+        case 'p':
+          final chemin = Path()..moveTo(p[0] * k, p[1] * k);
+          for (int i = 2; i + 1 < p.length; i += 2) {
+            chemin.lineTo(p[i] * k, p[i + 1] * k);
+          }
+          canvas.drawPath(chemin, trait);
+        case 'c':
+          canvas.drawCircle(Offset(p[0] * k, p[1] * k), p[2] * k, trait);
+        case 'C':
+          canvas.drawCircle(Offset(p[0] * k, p[1] * k), p[2] * k, plein);
+        case 'R':
+          final r = (p[2] < p[3] ? p[2] : p[3]) / 2;
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(p[0] * k, p[1] * k, p[2] * k, p[3] * k),
+              Radius.circular((r < 1.6 ? r : 1.6) * k),
+            ),
+            plein,
+          );
+        case 'r':
+          canvas.drawRect(
+            Rect.fromLTWH(p[0] * k, p[1] * k, p[2] * k, p[3] * k),
+            trait,
+          );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant PosePainter old) => old.cmds != cmds;
+}
+
+class PoseView extends StatelessWidget {
+  final String nom;
+  const PoseView({super.key, required this.nom});
+
+  Widget _vignette(List<Cmd> cmds, String titre) {
+    return Column(
+      children: [
+        AspectRatio(
+          aspectRatio: 100 / 66,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: ColoredBox(
+              color: kCard2,
+              child: CustomPaint(painter: PosePainter(cmds)),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(titre, style: sMuted),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final poses = kPoses[nom];
+    if (poses == null || poses.isEmpty) return const SizedBox.shrink();
+    final legende = kLegendes[nom];
+    final Widget rangee = poses.length == 1
+        ? FractionallySizedBox(
+            widthFactor: 0.7,
+            child: _vignette(poses[0], "Position"),
+          )
+        : Row(
+            children: [
+              Expanded(child: _vignette(poses[0], "Départ")),
+              const SizedBox(width: 10),
+              Expanded(child: _vignette(poses[1], "Fin")),
+            ],
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Center(child: rangee),
+        if (legende != null) ...[
+          const SizedBox(height: 6),
+          Text(legende, style: sMuted),
+        ],
+      ],
+    );
+  }
+}
+
 class Panel extends StatelessWidget {
   final Widget child;
   final Color? color;
@@ -1173,6 +1294,14 @@ class _SessionPageState extends State<SessionPage> {
     super.dispose();
   }
 
+  String reposTexte(Exo e) {
+    final autres = widget.seance.exos
+        .where((x) => x.bloc == e.bloc && x.nom != e.nom)
+        .toList();
+    if (autres.isEmpty) return "Repos : 45 s après chaque série.";
+    return "Repos : 45 s après chaque série. Puis enchaîne avec « ${autres.first.nom} ».";
+  }
+
   Widget exoCard(int i) {
     final e = widget.seance.exos[i];
     return Panel(
@@ -1197,7 +1326,9 @@ class _SessionPageState extends State<SessionPage> {
           ),
           const SizedBox(height: 4),
           Text("Bloc ${e.bloc}", style: sMuted),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+          PoseView(nom: e.nom),
+          const SizedBox(height: 10),
           const Text("À quoi ça sert", style: sAccent),
           const SizedBox(height: 2),
           Text(e.why, style: sBody),
@@ -1205,6 +1336,8 @@ class _SessionPageState extends State<SessionPage> {
           Text(e.how, style: sBody),
           const SizedBox(height: 6),
           Text(e.tip, style: sMuted),
+          const SizedBox(height: 10),
+          Text(reposTexte(e), style: sAccent),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
